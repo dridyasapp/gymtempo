@@ -106,7 +106,7 @@ const PROGRAMS = [
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const DEFAULT_PROFILE = { name: '', age: 30, maxHr: 190, readyHr: 120, restMin: 60, restMax: 180, restNoHr: 90, mode: 'rhythm',
-  hypertension: false, vibrate: true, notify: false, voice: 'en', voiceRest: true };
+  hypertension: false, vibrate: true, notify: false, voice: 'en', voiceRest: true, tempo: 'controlled' };
 const KEY = 'tempo.v1';
 let storageOk = true;
 const S = { profile: { ...DEFAULT_PROFILE }, sessions: [], checkins: {}, customWorkouts: [], plan: null, skips: {}, active: null, view: 'home', param: null, modal: null, toast: null };
@@ -135,7 +135,7 @@ function validateBackup(d) {
     name: str(p.name, 40), age: num(p.age, 10, 100, 30), maxHr: num(p.maxHr, 120, 230, 190), readyHr: num(p.readyHr, 80, 170, 120),
     restMin: num(p.restMin, 15, 600, 60), restMax: num(p.restMax, 30, 900, 180), restNoHr: num(p.restNoHr, 15, 600, 90),
     mode: p.mode === 'brace' ? 'brace' : 'rhythm', hypertension: !!p.hypertension, vibrate: p.vibrate !== false, notify: !!p.notify,
-    voice: ['en', 'id', 'off'].includes(p.voice) ? p.voice : 'en', voiceRest: p.voiceRest !== false };
+    voice: ['en', 'id', 'off'].includes(p.voice) ? p.voice : 'en', voiceRest: p.voiceRest !== false, tempo: TEMPOS[p.tempo] ? p.tempo : 'controlled' };
   const cleanSet = x => ({ kg: num(x.kg, 0, 1000, 0), reps: Math.round(num(x.reps, 0, 100, 0)), ts: num(x.ts, 0, 9e15, 0),
     hrEnd: x.hrEnd == null ? null : num(x.hrEnd, 30, 250, null), drop60: x.drop60 == null ? null : num(x.drop60, -100, 200, null) });
   const cleanEx = x => ({ name: str(x.name, 60) || 'Exercise', targetSets: Math.round(num(x.targetSets, 1, 20, 3)), targetReps: Math.round(num(x.targetReps, 1, 100, 8)),
@@ -497,10 +497,10 @@ function finishWorkout() {
 
 /* ---------- voice coach: the phone's own text-to-speech, no network calls from Tempo ---------- */
 const VOICE = {
-  en: { lower: { rhythm: 'Breathe in', brace: 'Hold your breath' }, pause: { rhythm: 'Hold', brace: 'Stay tight' }, press: { rhythm: 'Out', brace: 'Drive' },
+  en: { lower: { rhythm: 'Breathe in', brace: 'Hold your breath' }, pause: { rhythm: 'Hold', brace: 'Stay tight' }, press: { rhythm: 'Out', brace: 'Drive' }, top: { rhythm: 'Reset', brace: 'Re-brace' }, go: 'Get ready',
     setup: { rhythm: 'Breathe steady. Here we go.', brace: 'Big breath in, and brace.' }, done: 'Set complete. Well done.', last: 'Last rep', ready: 'Ready for your next set.',
     bin: 'Breathe in', bout: 'Breathe out', rest: 'Rest. Breathe slowly.', test: 'Voice coach is on. Breathe in, hold, breathe out.' },
-  id: { lower: { rhythm: 'Tarik napas', brace: 'Tahan napas' }, pause: { rhythm: 'Tahan', brace: 'Tetap kunci' }, press: { rhythm: 'Buang', brace: 'Dorong' },
+  id: { lower: { rhythm: 'Tarik napas', brace: 'Tahan napas' }, pause: { rhythm: 'Tahan', brace: 'Tetap kunci' }, press: { rhythm: 'Buang', brace: 'Dorong' }, top: { rhythm: 'Siap', brace: 'Kunci lagi' }, go: 'Bersiap',
     setup: { rhythm: 'Napas teratur. Ayo mulai.', brace: 'Tarik napas dalam, kunci perut.' }, done: 'Set selesai. Mantap.', last: 'Rep terakhir', ready: 'Siap untuk set berikutnya.',
     bin: 'Tarik napas', bout: 'Buang napas', rest: 'Istirahat. Napas pelan.', test: 'Pelatih suara aktif. Tarik napas, tahan, buang napas.' }
 };
@@ -521,10 +521,20 @@ function speak(text, keep) {
 }
 
 /* ---------- breathing / tempo engine for the working set ---------- */
-const PHASES = [{ k: 'lower', d: 3000 }, { k: 'pause', d: 1000 }, { k: 'press', d: 1000 }];
+// seconds for: lower (eccentric) · pause at the bottom · press (concentric) · pause at the top
+const TEMPOS = {
+  controlled: { label: 'Controlled', t: [3, 1, 2, 1], note: 'Smooth and safe. Good default.' },
+  slow: { label: 'Slow', t: [4, 1, 3, 1], note: 'More time under tension for muscle growth.' },
+  strength: { label: 'Strength', t: [2, 1, 1, 1], note: 'Lower with control, press with intent.' },
+  steady: { label: 'Steady', t: [2, 0, 2, 0], note: 'Even pace up and down, no pauses.' }
+};
+const PKEYS = ['lower', 'pause', 'press', 'top'];
+const phases = () => { const tt = (TEMPOS[S.profile.tempo] || TEMPOS.controlled).t; return PKEYS.map((k, i) => ({ k, d: tt[i] * 1000 })).filter(p => p.d > 0); };
+const cycleMs = () => phases().reduce((s0, p) => s0 + p.d, 0);
+const LEAD_MS = 3000;
 const CUES = {
-  rhythm: { idle: ['READY', 'Breathe steady', 'tap Start tempo'], lower: ['LOWER', 'Breathe in', 'slow and controlled'], pause: ['PAUSE', 'Hold', 'stay tight'], press: ['PRESS', 'Breathe out', 'as you press up'] },
-  brace: { idle: ['SET UP', 'Breathe in & brace', 'big breath into the belly'], lower: ['LOWER', 'Hold your breath', 'core braced, ribs down'], pause: ['PAUSE', 'Stay braced', 'no air out yet'], press: ['PRESS', 'Drive', 'exhale at the top'] }
+  rhythm: { idle: ['READY', 'Breathe steady', 'tap Start tempo'], ready: ['GET READY', '', 'unrack and set up'], lower: ['LOWER', 'Breathe in', 'slow and controlled'], pause: ['PAUSE', 'Hold', 'stay tight'], press: ['PRESS', 'Breathe out', 'as you press up'], top: ['TOP', 'Reset', 'quick breath, stay tight'] },
+  brace: { idle: ['SET UP', 'Breathe in & brace', 'big breath into the belly'], ready: ['GET READY', '', 'big breath, brace'], lower: ['LOWER', 'Hold your breath', 'core braced, ribs down'], pause: ['PAUSE', 'Stay braced', 'no air out yet'], press: ['PRESS', 'Drive', 'exhale at the top'], top: ['TOP', 'Re-brace', 'exhale, breathe in, lock'] }
 };
 const T = {
   running: false, reps: 0, phase: -1, phaseStart: 0, timer: null,
@@ -532,21 +542,28 @@ const T = {
   start() {
     if (this.running) return; this.running = true;
     if (S.active && !S.active.setStart) S.active.setStart = Date.now();
-    this.phase = 0; this.phaseStart = Date.now(); vib(40);
-    speak(this.reps ? VL().lower[breathMode()] : VL().setup[breathMode()] + ' ' + VL().lower[breathMode()]);
+    const L = VL(), m = breathMode();
+    if (this.reps === 0) { this.phase = -2; this.phaseStart = Date.now(); vib(30); speak(L.setup[m] + ' ' + L.go); } // 3-second lead-in to unrack
+    else { this.phase = 0; this.phaseStart = Date.now(); vib(40); speak(L.lower[m]); }
     this.timer = setInterval(() => this.tick(), 100); updateSetUi();
   },
   stop() { this.running = false; if (this.timer) clearInterval(this.timer); this.timer = null; },
   tick() {
     if (!S.active || S.view !== 'workout' || S.active.phase !== 'set') { this.stop(); return; }
-    if (Date.now() - this.phaseStart >= PHASES[this.phase].d) {
+    const P = phases(), L = VL(), m = breathMode();
+    if (this.phase === -2) {
+      if (Date.now() - this.phaseStart >= LEAD_MS) { this.phase = 0; this.phaseStart = Date.now(); vib(40); speak(L.lower[m]); }
+      updateSetUi(); return;
+    }
+    if (this.phase >= P.length) this.phase = P.length - 1; // tempo changed mid-set
+    if (Date.now() - this.phaseStart >= P[this.phase].d) {
       this.phase++; this.phaseStart = Date.now();
-      if (this.phase >= PHASES.length) {
+      if (this.phase >= P.length) {
         this.phase = 0; this.reps++;
-        if (this.reps >= curEx().targetReps) { vib([300, 100, 300]); speak(VL().done); this.stop(); this.phase = -1; updateSetUi(); return; }
+        if (this.reps >= curEx().targetReps) { vib([300, 100, 300]); speak(L.done); this.stop(); this.phase = -1; updateSetUi(); return; }
       }
-      vib(this.phase === 2 ? 60 : 25);
-      const L = VL(), m = breathMode(), k = PHASES[this.phase].k;
+      const k = P[this.phase].k;
+      vib(k === 'press' ? 60 : 25);
       if (k === 'lower') speak((this.reps === curEx().targetReps - 1 ? L.last : String(this.reps)) + '. ' + L.lower[m]);
       else speak(L[k][m]);
     }
@@ -807,8 +824,10 @@ function viewSet(ex) {
           h('span', { cls: 'small', style: 'color:#B8B1A5', ref: el => R.cue2 = el }))),
       h('div', { cls: 'row base', style: 'gap:6px' }, h('span', { cls: 'num', style: 'font-size:56px', ref: el => R.reps = el }, '0'), h('span', { cls: 'mute', style: 'letter-spacing:.1em' }, '/ ' + ex.targetReps + ' REPS'))),
     h('div', { cls: 'card', style: 'padding:12px 14px;gap:8px' },
-      h('div', { cls: 'row between small' }, h('span', { cls: 'ink2' }, 'Tempo 3-1-1 · haptic each phase'), h('span', { cls: 'mute' }, 'lower · pause · press')),
-      h('div', { cls: 'tempo', ref: el => R.tempo = el }, h('i'), h('i'), h('i'))),
+      h('div', { cls: 'row between small' }, h('span', { cls: 'ink2' }, 'Tempo ' + TEMPOS[S.profile.tempo].t.join('-') + ' · ' + TEMPOS[S.profile.tempo].label), h('span', { cls: 'mute' }, phases().map(p => p.k === 'top' ? 'top' : p.k).join(' · '))),
+      h('div', { cls: 'tempo', ref: el => R.tempo = el, style: 'grid-template-columns:' + phases().map(p => p.d / 1000 + 'fr').join(' ') }, phases().map(() => h('i'))),
+      h('div', { cls: 'seg', role: 'group', 'aria-label': 'Tempo speed', style: 'padding:3px' }, Object.keys(TEMPOS).map(k => h('button', { style: 'min-height:36px;font-size:12px', 'aria-pressed': S.profile.tempo === k ? 'true' : 'false',
+        onClick: () => { S.profile.tempo = k; save(); const run = T.running; T.stop(); if (T.phase >= 0) T.phase = 0; render(); if (run) T.start(); } }, TEMPOS[k].label)))),
     mode === 'brace' ? h('div', { cls: 'card warn' }, icon('warn', { style: 'width:16px;height:16px;color:var(--warn);margin-top:2px' }),
       h('span', null, 'Holding your breath briefly spikes blood pressure. Have hypertension? Turn on Hypertension mode in Profile.')) : null,
     h('div', { cls: 'grid2' },
@@ -821,11 +840,12 @@ function viewSet(ex) {
 }
 function updateSetUi() {
   if (!R.cue1 || !S.active || S.active.phase !== 'set') return;
-  const mode = breathMode(); const key = T.phase < 0 ? 'idle' : PHASES[T.phase].k; const c = CUES[mode][key];
+  const mode = breathMode(); const P = phases(); const key = T.phase === -2 ? 'ready' : T.phase < 0 ? 'idle' : (P[T.phase] || P[0]).k; const c = CUES[mode][key].slice();
+  if (key === 'ready') c[1] = String(Math.max(1, Math.ceil((LEAD_MS - (Date.now() - T.phaseStart)) / 1000)));
   R.cue0.textContent = c[0]; R.cue1.textContent = c[1]; R.cue2.textContent = c[2];
   const target = curEx().targetReps; R.reps.textContent = T.reps;
   if (R.repsIn && T.reps > 0 && document.activeElement !== R.repsIn) R.repsIn.value = T.reps;
-  const frac = T.phase < 0 ? T.reps / target : (T.reps + (PHASES.slice(0, T.phase).reduce((t, p) => t + p.d, 0) + (Date.now() - T.phaseStart)) / 5000) / target;
+  const frac = T.phase < 0 ? T.reps / target : (T.reps + Math.min(1, (P.slice(0, T.phase).reduce((t0, p) => t0 + p.d, 0) + (Date.now() - T.phaseStart)) / cycleMs())) / target;
   R.arc.setAttribute('stroke-dasharray', (clamp(frac, 0, 1) * R.C).toFixed(1) + ' ' + R.C);
   R.core.style.transform = key === 'lower' ? 'scale(1.04)' : key === 'press' ? 'scale(0.96)' : 'scale(1)';
   [...R.tempo.children].forEach((el, i) => el.classList.toggle('on', T.phase >= 0 && i <= T.phase));
@@ -1112,6 +1132,9 @@ function viewProfile() {
         h('div', { cls: 'seg', role: 'group', 'aria-label': 'Voice coach' }, [['en', 'English'], ['id', 'Indonesia'], ['off', 'Off']].map(([k, l]) =>
           h('button', { 'aria-pressed': p.voice === k ? 'true' : 'false', onClick: () => { p.voice = k; save(); render(); if (k !== 'off') speak(VL().test); } }, l))),
         'speechSynthesis' in window ? null : h('span', { cls: 'tiny', style: 'color:var(--warn)' }, 'This browser has no text-to-speech. Use Chrome on Android.')),
+      h('div', { cls: 'col', style: 'gap:6px' }, h('span', { style: 'font-weight:500' }, 'Lifting tempo'), h('span', { cls: 'small mute' }, 'Seconds to lower · pause · press · pause at the top. A 3-second countdown comes first so you can unrack.'),
+        h('div', { cls: 'seg', role: 'group', 'aria-label': 'Lifting tempo' }, Object.keys(TEMPOS).map(k => h('button', { 'aria-pressed': p.tempo === k ? 'true' : 'false', onClick: () => { p.tempo = k; save(); render(); } }, TEMPOS[k].label))),
+        h('span', { cls: 'small ink2' }, TEMPOS[p.tempo].t.join('-') + ': ' + TEMPOS[p.tempo].note)),
       sw('Voice during rest', 'Guides “breathe in / breathe out” while your HR comes down', p.voiceRest, () => { p.voiceRest = !p.voiceRest; save(); render(); }),
       sw('Vibration', 'Haptic tempo cues and rest alerts', p.vibrate, () => { p.vibrate = !p.vibrate; save(); render(); }),
       sw('Rest notifications', 'Alert when your HR says you are ready', p.notify, () => { if (p.notify) { p.notify = false; save(); render(); } else enableNotifications(); })),
@@ -1125,7 +1148,7 @@ function viewProfile() {
     h('div', { cls: 'card sage', style: 'flex-direction:row;gap:12px;align-items:flex-start' }, icon('shield', { style: 'color:var(--sage);margin-top:2px' }),
       h('div', { cls: 'col', style: 'gap:4px' }, h('span', { style: 'font-weight:500' }, 'Privacy & security'),
         h('span', { cls: 'small ink2' }, 'Everything stays on this phone. Tempo has no account, no ads, no trackers and makes no network requests. It loads no third-party code, and a strict content security policy blocks any outside scripts.'),
-        h('span', { cls: 'tiny mute' }, 'Tempo v1.3 · Bluetooth is used only for heart rate.'))),
+        h('span', { cls: 'tiny mute' }, 'Tempo v1.4 · Bluetooth is used only for heart rate.'))),
     h('p', { cls: 'tiny mute', style: 'text-align:center' }, 'Heart rate figures are training guidance only, not a medical device. Ask your doctor before hard training if you have a heart condition.')
   ];
 }

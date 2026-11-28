@@ -1,5 +1,5 @@
 /* Tempo service worker: caches the app's own files so it works offline. It never contacts other hosts. */
-const CACHE = 'tempo-v5';
+const CACHE = 'tempo-v6';
 const FILES = ['./', './index.html', './app.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './fonts/cormorant-garamond-latin-600-normal.woff2', './fonts/cormorant-garamond-latin-600-italic.woff2',
   './fonts/jost-latin-400-normal.woff2', './fonts/jost-latin-500-normal.woff2', './fonts/jost-latin-600-normal.woff2'];
