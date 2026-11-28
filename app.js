@@ -1,9 +1,8 @@
-/* Tempo · Strength — offline-first workout tracker with live heart rate and breathing cues.
-   All data stays on this device (localStorage). No network requests, no third-party code. */
+/* Tempo · Strength — offline-first workout tracker with live heart rate and breathing cues. */
 (() => {
 'use strict';
 
-/* ---------- tiny DOM helpers (no innerHTML anywhere: all text goes in as text nodes) ---------- */
+/* ---------- tiny DOM helpers ---------- */
 const SVGNS = 'http://www.w3.org/2000/svg';
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -41,13 +40,12 @@ const ICONS = {
   cal: 'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 9h18M8 2v4M16 2v4',
   chart: 'M3 20h18M6 16l4-5 4 3 5-7', user: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6',
   play: 'M6 4l14 8-14 8z', pause: 'M8 5v14M16 5v14', check: 'M20 6L9 17l-5-5',
-  warn: 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
-  down: 'M12 3v12M7 10l5 5 5-5M4 21h16', up: 'M12 15V3M7 8l5-5 5 5M4 21h16',
-  trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',
+  down: 'M12 3v12M7 10l5 5 5-5M4 21h16', trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',
   clock: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7v5l3 2', restart: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5', skip: 'M5 5l10 7-10 7zM19 5v14', swap: 'M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
-  plus: 'M12 5v14M5 12h14', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', upar: 'M12 19V5M6 11l6-6 6 6', dnar: 'M12 5v14M6 13l6 6 6-6',
-  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', x: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h11v11H9zM5 15H4V4h11v1'
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', upar: 'M12 19V5M6 11l6-6 6 6', dnar: 'M12 5v14M6 13l6 6 6-6',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', x: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  pulse: 'M3 12h4l3-7 4 14 3-7h4'
 };
 const icon = (n, extra) => s('svg', { class: 'i', viewBox: '0 0 24 24', 'aria-hidden': 'true', ...extra }, s('path', { d: ICONS[n] }));
 
@@ -64,7 +62,6 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const vib = p => { try { if (S.profile.vibrate && navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
 
 /* ---------- data: exercise library, workouts, weekly programs ---------- */
-// name -> [muscle group, default start kg, increment kg]
 const LIB = {
   'Bench Press': ['Chest', 60, 2.5], 'Incline Bench Press': ['Chest', 50, 2.5], 'Incline DB Press': ['Chest', 20, 2], 'Dumbbell Fly': ['Chest', 12, 1], 'Cable Crossover': ['Chest', 15, 2.5], 'Machine Chest Press': ['Chest', 50, 5],
   'Deadlift': ['Back', 120, 5], 'Lat Pulldown': ['Back', 50, 2.5], 'Barbell Row': ['Back', 60, 2.5], 'Seated Cable Row': ['Back', 50, 2.5], 'One-arm DB Row': ['Back', 26, 2], 'T-Bar Row': ['Back', 40, 2.5],
@@ -118,14 +115,13 @@ function load() {
   try {
     const d = validateBackup(JSON.parse(raw));
     Object.assign(S, d);
-  } catch (e) { /* corrupt store: start fresh but keep the bad copy */ try { localStorage.setItem(KEY + '.corrupt', raw); } catch (e2) {} }
+  } catch (e) { try { localStorage.setItem(KEY + '.corrupt', raw); } catch (e2) {} }
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify({ v: 2, profile: S.profile, sessions: S.sessions, checkins: S.checkins, customWorkouts: S.customWorkouts, plan: S.plan, skips: S.skips, active: S.active })); storageOk = true; }
   catch (e) { storageOk = false; }
 }
 
-/* strict validation for stored data and imported backups: only known fields and types survive */
 function num(x, lo, hi, dflt) { x = Number(x); return Number.isFinite(x) ? clamp(x, lo, hi) : dflt; }
 function str(x, max) { return typeof x === 'string' ? x.slice(0, max) : ''; }
 function validateBackup(d) {
@@ -176,7 +172,7 @@ function validateBackup(d) {
   return { profile, sessions, checkins, active, customWorkouts, plan, skips };
 }
 
-/* ---------- heart rate: Garmin broadcast / any BLE strap via Web Bluetooth, or simulation ---------- */
+/* ---------- heart rate: Garmin broadcast / BLE strap ---------- */
 const HR = { bpm: null, ts: 0, source: null, name: '', battery: null, device: null, sim: null, status: 'off', err: '', retries: 0 };
 const hrNow = () => (HR.bpm != null && Date.now() - HR.ts < 6000) ? HR.bpm : null;
 function setHr(b) {
@@ -192,7 +188,7 @@ function setHr(b) {
 const bleSupported = () => !!(navigator.bluetooth && window.isSecureContext);
 async function connectBle() {
   HR.err = '';
-  if (!bleSupported()) { HR.err = 'Bluetooth is not available here. Open the installed app in Chrome on Android (HTTPS) to connect your Garmin.'; render(); return; }
+  if (!bleSupported()) { HR.err = 'Bluetooth requires HTTPS in Chrome on Android/Desktop.'; render(); return; }
   try {
     stopSim();
     HR.status = 'connecting'; render();
@@ -202,7 +198,7 @@ async function connectBle() {
     await gattStart(dev);
   } catch (e) {
     HR.status = HR.source === 'ble' ? 'on' : 'off';
-    if (e && e.name !== 'NotFoundError') HR.err = 'Could not connect: ' + (e.message || e.name || 'unknown error') + '. Make sure Broadcast Heart Rate is on.';
+    if (e && e.name !== 'NotFoundError') HR.err = 'Could not connect: ' + (e.message || e.name || 'unknown error');
     render();
   }
 }
@@ -236,7 +232,7 @@ function disconnectBle() {
 function startSim() {
   if (HR.source === 'ble') disconnectBle();
   stopSim();
-  HR.source = 'sim'; HR.status = 'on'; HR.name = 'Simulated heart rate';
+  HR.source = 'sim'; HR.status = 'on'; HR.name = 'Demo HR';
   let hr = 72;
   HR.sim = setInterval(() => {
     const a = S.active; let target = 72, k = 0.06;
@@ -256,9 +252,9 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
 }
 async function enableNotifications() {
-  if (!('Notification' in window)) { showToast('Notifications are not supported here. You will still get vibration and an on-screen alert.'); return false; }
+  if (!('Notification' in window)) { showToast('Notifications unavailable. Vibration and screen alerts still work.'); return false; }
   try { const p = await Notification.requestPermission(); S.profile.notify = p === 'granted'; save(); render(); return S.profile.notify; }
-  catch (e) { showToast('Notifications are blocked in this view.'); return false; }
+  catch (e) { showToast('Notifications blocked.'); return false; }
 }
 function notify(title, body) {
   speak(VL().ready);
@@ -280,7 +276,6 @@ async function keepAwake(on) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.active) keepAwake(true); });
 
 /* ---------- training logic ---------- */
-/* ---------- workouts & weekly plan: a rotating queue, so a skipped day shifts forward instead of being lost ---------- */
 const allWorkouts = () => BUILTIN.concat(S.customWorkouts);
 const findWorkout = id => allWorkouts().find(w => w.id === id);
 function routine(id) {
@@ -318,7 +313,6 @@ function setProgram(id) {
   const prevCycle = cycleOf().slice();
   S.plan.programId = id; S.plan.days = p.days.slice();
   if (id === 'custom' && !S.plan.customCycle.length) S.plan.customCycle = prevCycle;
-  // continue after the last workout you did, if it is part of the new rotation
   const cyc = cycleOf(); const last = S.sessions[S.sessions.length - 1]; const k = last ? cyc.lastIndexOf(last.routineId) : -1;
   S.plan.queue = k >= 0 ? cyc.slice(k + 1).concat(cyc.slice(0, k + 1)) : cyc.slice(); S.plan.override = null; ensureQueue(); save();
 }
@@ -327,7 +321,7 @@ const sessionsOn = key => S.sessions.filter(se => dayKey(se.start) === key);
 
 function weekPlan() {
   ensureQueue();
-  const today = dayStart(Date.now()); const ti = (today.getDay() + 6) % 7; // 0 = Monday
+  const today = dayStart(Date.now()); const ti = (today.getDay() + 6) % 7;
   const mon = dayStart(today, -ti); const goal = S.plan.days.length; const todayKey = dayKey(today);
   const days = []; for (let i = 0; i < 7; i++) { const d = dayStart(mon, i); const key = dayKey(d); days.push({ i, d, key, wd: d.getDay(), planned: S.plan.days.includes(d.getDay()), done: sessionsOn(key), status: 'rest', id: null }); }
   const done = days.reduce((t, x) => t + x.done.length, 0);
@@ -354,7 +348,6 @@ function weekPlan() {
   for (const x of assigned) x.status = 'planned'; for (const x of makeups) x.status = 'makeup';
   const tk = days[ti];
   if (S.plan.override && S.plan.override.date === todayKey && !train.includes(tk) && (tk.status === 'rest' || tk.status === 'free')) { tk.status = 'planned'; train.unshift(tk); }
-  // hand out workouts from the queue in order; avoid hitting yesterday's main muscles again
   const cyc = cycleOf(); let q = S.plan.queue.slice(); let swapNote = null;
   const prevMajors = x => { const p = days[x.i - 1]; if (p) { if (p.id) return wMajors(p.id); if (p.done.length) return sMajors(p.done[p.done.length - 1]); return null; }
     const y = sessionsOn(dayKey(dayStart(x.d, -1))); return y.length ? sMajors(y[y.length - 1]) : null; };
@@ -370,16 +363,15 @@ function weekPlan() {
   const t = days[ti];
   const missed = days.filter(x => x.i < ti && (x.status === 'missed' || x.status === 'skipped'));
   let msg, tone = 'ok';
-  if (done >= goal) msg = 'Weekly goal reached. Anything extra is a bonus.';
-  else if (atRisk) { tone = 'warn'; msg = remaining + ' workouts left but only ' + (remaining - atRisk) + ' training days remain. Aim for ' + (goal - atRisk) + ' in total this week' + (S.plan.makeup ? '.' : ', or turn on make-up days in Plan.'); }
-  else if (makeups.length) { tone = 'warn'; msg = 'Make-up session on ' + makeups.slice().sort((a, b) => a.i - b.i).map(x => DOW[x.wd]).join(' & ') + ' keeps your goal of ' + goal + '.'; }
-  else if (missed.length) msg = 'Missed ' + missed.map(x => DOW[x.wd]).join(', ') + ' — nothing lost, your plan picks up where you left off.';
-  else msg = 'On track: ' + done + ' of ' + goal + ' done.';
+  if (done >= goal) msg = 'Weekly goal reached.';
+  else if (atRisk) { tone = 'warn'; msg = remaining + ' workouts left, ' + (remaining - atRisk) + ' training days left.'; }
+  else if (makeups.length) { tone = 'warn'; msg = 'Make-up on ' + makeups.slice().sort((a, b) => a.i - b.i).map(x => DOW[x.wd]).join(' & ') + ' keeps your goal of ' + goal + '.'; }
+  else if (missed.length) msg = 'Missed ' + missed.map(x => DOW[x.wd]).join(', ') + ' — queue shifted forward automatically.';
+  else msg = done + ' of ' + goal + ' sessions completed this week.';
   const next = train.find(x => x.i > ti) || null;
   return { days, goal, done, remaining, atRisk, today: t, msg, tone, swapNote, next, upcoming: q };
 }
 function nextTrainingAfterToday() {
-  // first planned day after today, looking into next week if needed
   for (let i = 1; i <= 7; i++) { const d = dayStart(Date.now(), i); if (S.plan.days.includes(d.getDay())) return d; }
   return dayStart(Date.now(), 1);
 }
@@ -392,7 +384,6 @@ function skipToday() {
 }
 function unskipToday() { delete S.skips[dayKey(Date.now())]; save(); render(); }
 function takeMatch(q, id) {
-  // remove the workout from the queue; if it is not in the plan, remove the queued workout that trains the most similar muscles
   let k = q.indexOf(id);
   if (k < 0) { const m = wMajors(id); let best = 0;
     q.forEach((x, i) => { const n = wMajors(x); let inter = 0; for (const g of m) if (n.has(g)) inter++; const sc = inter / (new Set([...m, ...n]).size || 1); if (sc > best) { best = sc; k = i; } }); }
@@ -428,10 +419,8 @@ function readiness() {
   let level = 'good';
   if (today.sleep === 'poor' || today.sore === 'high' || delta >= 7) level = 'easy';
   else if (today.sleep === 'ok' || today.sore === 'med' || delta >= 4) level = 'moderate';
-  const text = { good: 'Well rested and HR is normal. Train as planned, full volume.',
-    moderate: 'A little below your best. Keep the plan, skip PR attempts today.',
-    easy: 'Your body needs recovery. One set less per exercise, same weights.' }[level];
-  return { level, label: { good: 'Good', moderate: 'Moderate', easy: 'Take it easy' }[level], text, rhr: today.rhr, base: base != null ? Math.round(base) : null, sleep: today.sleep };
+  const text = { good: 'Full volume today.', moderate: 'Stick to plan, skip PR attempts.', easy: '1 set reduced per exercise.' }[level];
+  return { level, label: { good: 'Optimal', moderate: 'Moderate', easy: 'Recovery' }[level], text, rhr: today.rhr, base: base != null ? Math.round(base) : null, sleep: today.sleep };
 }
 function startWorkout(id) {
   const r = routine(id || weekPlan().today.id || S.plan.queue[0]);
@@ -491,11 +480,11 @@ function finishWorkout() {
   const doneSets = a.exercises.reduce((t, e) => t + e.sets.length, 0);
   const se = { id: a.id, routineId: a.routineId, routineName: a.routineName, start: a.start, end: a.end, exercises: a.exercises, hr: a.hr, easy: a.easy, demo: false };
   S.active = null; T.reset(); keepAwake(false);
-  if (doneSets) { S.lastCountsAs = null; S.sessions.push(se); completeInPlan(se.routineId); save(); go('summary', se.id); if (S.lastCountsAs) showToast('Counted as ' + findWorkout(S.lastCountsAs).name + ' in your plan. The rest of your week has been re-planned.'); }
+  if (doneSets) { S.lastCountsAs = null; S.sessions.push(se); completeInPlan(se.routineId); save(); go('summary', se.id); if (S.lastCountsAs) showToast('Counted as ' + findWorkout(S.lastCountsAs).name + ' in your plan.'); }
   else { save(); go('home'); showToast('Workout discarded: no sets were logged.'); }
 }
 
-/* ---------- voice coach: the phone's own text-to-speech, no network calls from Tempo ---------- */
+/* ---------- voice coach ---------- */
 const VOICE = {
   en: { lower: { rhythm: 'Breathe in', brace: 'Hold your breath' }, pause: { rhythm: 'Hold', brace: 'Stay tight' }, press: { rhythm: 'Out', brace: 'Drive' }, top: { rhythm: 'Reset', brace: 'Re-brace' }, go: 'Get ready',
     setup: { rhythm: 'Breathe steady. Here we go.', brace: 'Big breath in, and brace.' }, done: 'Set complete. Well done.', last: 'Last rep', ready: 'Ready for your next set.',
@@ -520,21 +509,20 @@ function speak(text, keep) {
   } catch (e) {}
 }
 
-/* ---------- breathing / tempo engine for the working set ---------- */
-// seconds for: lower (eccentric) · pause at the bottom · press (concentric) · pause at the top
+/* ---------- breathing / tempo engine ---------- */
 const TEMPOS = {
   controlled: { label: 'Controlled', t: [3, 1, 2, 1], note: 'Smooth and safe. Good default.' },
-  slow: { label: 'Slow', t: [4, 1, 3, 1], note: 'More time under tension for muscle growth.' },
-  strength: { label: 'Strength', t: [2, 1, 1, 1], note: 'Lower with control, press with intent.' },
-  steady: { label: 'Steady', t: [2, 0, 2, 0], note: 'Even pace up and down, no pauses.' }
+  slow: { label: 'Slow', t: [4, 1, 3, 1], note: 'More time under tension for hypertrophy.' },
+  strength: { label: 'Strength', t: [2, 1, 1, 1], note: 'Controlled descent, explosive press.' },
+  steady: { label: 'Steady', t: [2, 0, 2, 0], note: 'Even pace up and down.' }
 };
 const PKEYS = ['lower', 'pause', 'press', 'top'];
 const phases = () => { const tt = (TEMPOS[S.profile.tempo] || TEMPOS.controlled).t; return PKEYS.map((k, i) => ({ k, d: tt[i] * 1000 })).filter(p => p.d > 0); };
 const cycleMs = () => phases().reduce((s0, p) => s0 + p.d, 0);
 const LEAD_MS = 3000;
 const CUES = {
-  rhythm: { idle: ['READY', 'Breathe steady', '3-second countdown first'], ready: ['GET READY', '', 'unrack and set up'], lower: ['LOWER', 'Breathe in', 'slow and controlled'], pause: ['PAUSE', 'Hold', 'stay tight'], press: ['PRESS', 'Breathe out', 'as you press up'], top: ['TOP', 'Reset', 'quick breath, stay tight'] },
-  brace: { idle: ['SET UP', 'Breathe in & brace', 'big breath into the belly'], ready: ['GET READY', '', 'big breath, brace'], lower: ['LOWER', 'Hold your breath', 'core braced, ribs down'], pause: ['PAUSE', 'Stay braced', 'no air out yet'], press: ['PRESS', 'Drive', 'exhale at the top'], top: ['TOP', 'Re-brace', 'exhale, breathe in, lock'] }
+  rhythm: { idle: ['TEMPO GUIDE', 'Tap to start', '3s countdown to unrack'], ready: ['GET READY', '', 'unrack & set up'], lower: ['LOWER', 'Breathe in', 'slow & controlled'], pause: ['PAUSE', 'Hold', 'stay tight'], press: ['PRESS', 'Breathe out', 'push through'], top: ['TOP', 'Reset', 'quick breath'] },
+  brace: { idle: ['TEMPO GUIDE', 'Brace & lift', '3s countdown to unrack'], ready: ['GET READY', '', 'big breath, brace'], lower: ['LOWER', 'Hold breath', 'core locked'], pause: ['PAUSE', 'Stay braced', 'keep tension'], press: ['PRESS', 'Drive', 'exhale at top'], top: ['TOP', 'Re-brace', 'reset breath'] }
 };
 const T = {
   running: false, reps: 0, phase: -1, phaseStart: 0, timer: null,
@@ -543,7 +531,6 @@ const T = {
     if (this.running) return; this.running = true;
     if (S.active && !S.active.setStart) S.active.setStart = Date.now();
     const L = VL(), m = breathMode();
-    // 3-second countdown every time, also when resuming, so you can unrack or reset your grip
     this.phase = -2; this.phaseStart = Date.now(); vib(30); speak(this.reps === 0 ? L.setup[m] + ' ' + L.go : L.go);
     this.timer = setInterval(() => this.tick(), 100); updateSetUi();
   },
@@ -556,7 +543,7 @@ const T = {
       if (Date.now() - this.phaseStart >= LEAD_MS) { this.phase = 0; this.phaseStart = Date.now(); vib(40); speak(L.lower[m]); }
       updateSetUi(); return;
     }
-    if (this.phase >= P.length) this.phase = P.length - 1; // tempo changed mid-set
+    if (this.phase >= P.length) this.phase = P.length - 1;
     if (Date.now() - this.phaseStart >= P[this.phase].d) {
       this.phase++; this.phaseStart = Date.now();
       if (this.phase >= P.length) {
@@ -574,10 +561,10 @@ const T = {
 function breathMode() { return S.profile.hypertension ? 'rhythm' : S.profile.mode; }
 
 /* ---------- UI state helpers ---------- */
-let R = {}; // live node refs for the current screen
+let R = {};
 function go(view, param) { if (view === 'lift' && param !== S.param) liftState.all = false; S.view = view; S.param = param == null ? null : param; S.modal = null; window.scrollTo(0, 0); render(); }
 let toastTimer = null;
-function showToast(msg) { S.toast = msg; renderToast(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = null; renderToast(); }, 4500); }
+function showToast(msg) { S.toast = msg; renderToast(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = null; renderToast(); }, 4000); }
 function openModal(m) { S.modal = m; render(); }
 
 /* ---------- shared pieces ---------- */
@@ -587,16 +574,15 @@ const header = (eyebrow, title, back) => h('div', { cls: 'row' },
 function hrBadge() {
   const b = hrNow();
   return h('button', { cls: 'hrbadge', 'aria-label': 'Heart rate source', onClick: () => go('devices') },
-    s('svg', { width: 12, height: 12, viewBox: '0 0 24 24', 'aria-hidden': 'true', fill: 'currentColor' }, s('path', { d: ICONS.heart })),
+    s('svg', { width: 13, height: 13, viewBox: '0 0 24 24', 'aria-hidden': 'true', fill: 'currentColor' }, s('path', { d: ICONS.heart })),
     h('span', { cls: 'num', 'data-hr': '' }, b == null ? '—' : b));
 }
 function tabs() {
-  const t = [['home', 'Home', 'home'], ['plan', 'Plan', 'cal'], ['history', 'History', 'clock'], ['stats', 'Progress', 'chart'], ['profile', 'Profile', 'user']];
+  const t = [['home', 'Today', 'home'], ['plan', 'Plan', 'cal'], ['history', 'History', 'clock'], ['stats', 'Progress', 'chart'], ['profile', 'Settings', 'user']];
   return h('nav', { cls: 'tabs', 'aria-label': 'Main navigation' }, t.map(([v, l, i]) =>
     h('button', { 'aria-current': S.view === v ? 'page' : null, onClick: () => go(v) }, icon(i), l)));
 }
 function polyline(svg, pts, opt) {
-  // pts: [[x,y]] in data units; draws to the svg's real pixel size
   while (svg.firstChild) svg.removeChild(svg.firstChild);
   const W = svg.clientWidth || 320, H = svg.clientHeight || 60;
   if (!pts.length) return;
@@ -604,31 +590,23 @@ function polyline(svg, pts, opt) {
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys) - (opt.pad || 2), y1 = Math.max(...ys) + (opt.pad || 2);
   const X = x => x1 === x0 ? W - 4 : 4 + (x - x0) / (x1 - x0) * (W - 8), Y = y => H - 4 - (y - y0) / Math.max(1e-6, y1 - y0) * (H - 8);
   if (opt.refY != null) svg.appendChild(s('line', { x1: 0, x2: W, y1: Y(opt.refY), y2: Y(opt.refY), stroke: '#4A463E', 'stroke-dasharray': '3 4' }));
-  svg.appendChild(s('polyline', { points: pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' '), fill: 'none', stroke: opt.color || '#C9A96E', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
-  if (opt.dots) for (const p of pts) svg.appendChild(s('circle', { cx: X(p[0]), cy: Y(p[1]), r: 2.5, fill: opt.color || '#C9A96E' }));
+  svg.appendChild(s('polyline', { points: pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' '), fill: 'none', stroke: opt.color || '#D4AF37', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  if (opt.dots) for (const p of pts) svg.appendChild(s('circle', { cx: X(p[0]), cy: Y(p[1]), r: 2.5, fill: opt.color || '#D4AF37' }));
 }
 
 /* ---------- screens ---------- */
 function weekStrip(wp, big) {
-  const lbl = { done: 'Done', skipped: 'Skipped', missed: 'Missed', rest: 'Rest', free: 'Free', planned: '', makeup: 'Make-up' };
+  const lbl = { done: 'Done', skipped: 'Skip', missed: 'Miss', rest: 'Rest', free: 'Free', planned: '', makeup: 'Make-up' };
   return h('div', { cls: 'week' + (big ? ' big' : ''), role: 'list', 'aria-label': 'This week' }, wp.days.map(x => {
     const isToday = x.i === wp.today.i;
     const name = x.status === 'done' ? shortName(x.done[x.done.length - 1].routineId) : x.id ? shortName(x.id) : '';
-    return h('div', { cls: 'day ' + x.status + (isToday ? ' today' : ''), role: 'listitem', 'aria-label': fmtDate(x.d, { weekday: 'long' }) + ': ' + (name || lbl[x.status]) + (x.status === 'makeup' ? ' (make-up)' : '') },
-      h('span', { cls: 'dn' }, DOW[x.wd].slice(0, 1) + DOW[x.wd].slice(1).toLowerCase()), h('span', { cls: 'dd' }, x.d.getDate()),
+    return h('div', { cls: 'day ' + x.status + (isToday ? ' today' : ''), role: 'listitem' },
+      h('span', { cls: 'dn' }, DOW[x.wd].slice(0, 3).toUpperCase()),
+      h('span', { cls: 'dd' }, x.d.getDate()),
       h('span', { cls: 'dw' }, x.status === 'done' ? '✓ ' + name : name || lbl[x.status]));
   }));
 }
-function workoutPreview(r, rd, extra) {
-  const sug = r.ex.map(e => ({ e, sg: suggestion(e) })); const ups = sug.filter(x => x.sg.up).length;
-  return h('div', { cls: 'card' },
-    h('div', { cls: 'row between' }, h('div', { cls: 'col' }, h('span', { style: 'font-size:16px;font-weight:500' }, r.name),
-      h('span', { cls: 'small mute' }, (r.focus ? r.focus + ' · ' : '') + r.ex.length + ' exercises' + (rd && rd.level === 'easy' ? ' · 1 set less each' : ''))),
-      ups ? h('span', { cls: 'pill' }, ups + ' load increase' + (ups > 1 ? 's' : '')) : null),
-    h('div', { cls: 'list' }, sug.map(({ e, sg }) => h('div', null, h('span', null, e.name), h('span', { cls: 'mute', style: 'white-space:nowrap' }, sg.up ? h('span', { style: 'color:var(--sage2)' }, '↑ ') : null,
-      (rd && rd.level === 'easy' ? Math.max(2, e.sets - 1) : e.sets) + ' × ' + e.reps + ' · ' + fmtKg(sg.kg) + ' kg')))),
-    extra);
-}
+
 const MOODS = [['Chest', ['Chest']], ['Back', ['Back']], ['Legs', ['Legs']], ['Shoulders', ['Shoulders']], ['Arms', ['Biceps', 'Triceps']], ['Full body', null]];
 const DEDICATED = { Chest: 'chest_tri', Back: 'back_bi', Legs: 'legs', Shoulders: 'shoulders_core', Arms: 'arms', 'Full body': 'full_a' };
 function moodWorkout(label, groups) {
@@ -636,70 +614,94 @@ function moodWorkout(label, groups) {
   const fits = id => { const m = wMajors(id); return groups ? groups.some(g => m.has(g)) : (id.startsWith('full_') || m.size >= 4); };
   return ids.find(fits) || DEDICATED[label];
 }
-function quickPick(todayId) {
-  const y = sessionsOn(dayKey(dayStart(Date.now(), -1))); const ym = y.length ? sMajors(y[y.length - 1]) : new Set();
-  const go1 = id => { S.plan.override = { date: dayKey(Date.now()), id }; delete S.skips[dayKey(Date.now())]; save(); startWorkout(id); };
-  return h('div', { cls: 'card', style: 'gap:8px' },
-    h('div', { cls: 'row between' }, h('span', { style: 'font-weight:500' }, 'Or train by mood'), h('span', { cls: 'tiny mute' }, 'one tap starts')),
-    h('div', { cls: 'moods' }, MOODS.map(([label, groups]) => {
-      const id = moodWorkout(label, groups); const tired = groups ? groups.some(g => ym.has(g)) : false;
-      return h('button', { cls: 'mood' + (id === todayId ? ' on' : ''), 'aria-label': 'Start ' + findWorkout(id).name, onClick: () => go1(id) },
-        h('span', { cls: 'ml' }, label), h('span', { cls: 'mw' }, tired ? 'trained yesterday' : findWorkout(id).name));
-    })),
-    h('span', { cls: 'tiny mute' }, 'Your week re-plans itself around whatever you pick.'));
-}
+
 function viewHome() {
   const hour = new Date().getHours();
   const greet = (hour < 11 ? 'Good morning' : hour < 15 ? 'Good afternoon' : hour < 19 ? 'Good evening' : 'Good night') + (S.profile.name ? ', ' + S.profile.name : '');
   const rd = readiness(); const b = hrNow(); const wp = weekPlan(); const t = wp.today;
+
+  const statusBar = h('div', { cls: 'status-strip' },
+    h('button', { cls: 'status-pill', onClick: () => go('devices') },
+      icon('heart', { style: 'color:' + (HR.source ? 'var(--gold)' : 'var(--mute)') }),
+      h('div', { cls: 'col grow' },
+        h('span', { cls: 'tiny mute' }, HR.source ? HR.name : 'HR Sensor'),
+        h('span', { cls: 'num', style: 'font-size:17px;color:' + (HR.source ? 'var(--gold)' : 'var(--ink)'), 'data-hr': '' }, b != null ? b + ' BPM' : (HR.source ? 'Waiting…' : 'Connect')))),
+    h('button', { cls: 'status-pill', onClick: () => openModal('checkin') },
+      icon('pulse', { style: 'color:' + (rd ? (rd.level === 'good' ? 'var(--sage2)' : 'var(--warn)') : 'var(--mute)') }),
+      h('div', { cls: 'col grow' },
+        h('span', { cls: 'tiny mute' }, 'Readiness'),
+        h('span', { style: 'font-size:14px;font-weight:600;color:' + (rd ? (rd.level === 'good' ? 'var(--sage2)' : 'var(--warn)') : 'var(--ink)') }, rd ? rd.label : 'Check in'))));
+
   let todayBlock;
-  const startBtn = id => h('button', { cls: 'btn primary', onClick: () => startWorkout(id) }, icon('play', { style: 'fill:currentColor;stroke:none;width:16px' }), 'Start workout');
   if (S.active) {
-    todayBlock = [h('h2', null, 'Workout in progress'),
-      h('div', { cls: 'card' }, h('div', { cls: 'col' }, h('span', { style: 'font-size:16px;font-weight:500' }, S.active.routineName), h('span', { cls: 'small mute' }, 'Started ' + fmtClock(S.active.start))),
-        h('div', { cls: 'list' }, S.active.exercises.map(e => h('div', null, h('span', null, e.name), h('span', { cls: 'mute' }, e.sets.length + ' / ' + e.targetSets + ' sets'))))),
-      h('button', { cls: 'btn primary', onClick: () => go('workout') }, icon('play', { style: 'fill:currentColor;stroke:none;width:16px' }), 'Resume workout')];
+    const doneSets = S.active.exercises.reduce((sum, e) => sum + e.sets.length, 0);
+    const totSets = S.active.exercises.reduce((sum, e) => sum + e.targetSets, 0);
+    todayBlock = h('div', { cls: 'card goldbg' },
+      h('div', { cls: 'row between' },
+        h('div', { cls: 'col' }, h('span', { cls: 'eyebrow', style: 'color:var(--gold)' }, 'Session in progress'), h('h2', null, S.active.routineName)),
+        h('span', { cls: 'pill' }, doneSets + ' / ' + totSets + ' sets')),
+      h('button', { cls: 'btn primary big', onClick: () => go('workout') },
+        icon('play', { style: 'fill:currentColor;stroke:none;width:18px' }),
+        h('span', { cls: 'col', style: 'align-items:flex-start;gap:2px' },
+          h('span', null, 'Resume Session'),
+          h('span', { cls: 'tiny', style: 'opacity:.8;font-weight:500' }, 'Started ' + fmtClock(S.active.start)))));
   } else if (t.id) {
     const r = routine(t.id);
-    todayBlock = [h('div', { cls: 'row between base' }, h('h2', null, t.status === 'makeup' ? 'Make-up workout' : "Today's workout"), t.chosen ? h('span', { cls: 'pill breath' }, t.countsAs ? 'Counts as ' + shortName(t.countsAs) : 'Your pick') : null),
-      h('button', { cls: 'btn primary big', onClick: () => startWorkout(t.id) }, icon('play', { style: 'fill:currentColor;stroke:none;width:18px' }), h('span', { cls: 'col', style: 'align-items:flex-start;gap:0' }, h('span', null, 'Start ' + r.name), h('span', { cls: 'tiny', style: 'letter-spacing:.04em;text-transform:none;font-weight:500;opacity:.8' }, r.ex.length + ' exercises · ' + (r.focus || '')))),
-      h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost small', onClick: skipToday }, icon('skip'), 'Skip today'), h('button', { cls: 'btn ghost small', onClick: () => openModal('swap') }, icon('swap'), 'Swap')),
-      wp.swapNote ? h('span', { cls: 'small ink2' }, findWorkout(wp.swapNote.moved).name + ' moves to your next day: you trained ' + wp.swapNote.because + ' yesterday.') : null,
-      quickPick(t.id),
-      h('details', { cls: 'card', style: 'gap:0' }, h('summary', { style: 'cursor:pointer;min-height:28px;font-weight:500' }, 'What is in ' + r.name), workoutPreview(r, rd))];
+    const sug = r.ex.map(e => ({ e, sg: suggestion(e) }));
+    const ups = sug.filter(x => x.sg.up).length;
+    todayBlock = [
+      h('div', { cls: 'card gold' },
+        h('div', { cls: 'row between' },
+          h('span', { cls: 'eyebrow', style: 'color:var(--gold)' }, t.status === 'makeup' ? 'Make-up Session' : "Today's Session"),
+          ups ? h('span', { cls: 'pill sage' }, '↑ ' + ups + ' weight upgrade' + (ups > 1 ? 's' : '')) : null),
+        h('div', { cls: 'col', style: 'gap:4px' },
+          h('h2', { style: 'font-size:22px' }, r.name),
+          h('span', { cls: 'small mute' }, (r.focus ? r.focus + ' · ' : '') + r.ex.length + ' exercises' + (rd && rd.level === 'easy' ? ' · Recovery volume (-1 set)' : ''))),
+        h('button', { cls: 'btn primary big', onClick: () => startWorkout(t.id) },
+          icon('play', { style: 'fill:currentColor;stroke:none;width:18px' }),
+          h('span', { cls: 'col', style: 'align-items:flex-start;gap:2px' },
+            h('span', null, 'Start Workout'),
+            h('span', { cls: 'tiny', style: 'opacity:.8;font-weight:500' }, 'Tap to begin logging'))),
+        h('div', { cls: 'grid2' },
+          h('button', { cls: 'btn ghost small', onClick: () => openModal('swap') }, icon('swap'), 'Swap / Mood'),
+          h('button', { cls: 'btn ghost small', onClick: skipToday }, icon('skip'), 'Skip Today'))),
+      wp.swapNote ? h('div', { cls: 'card warn' }, h('span', null, findWorkout(wp.swapNote.moved).name + ' shifted to next session because you trained ' + wp.swapNote.because + ' yesterday.')) : null,
+      h('div', { cls: 'card' },
+        h('div', { cls: 'row between' }, h('span', { cls: 'eyebrow' }, 'Exercise Lineup'), h('span', { cls: 'tiny mute' }, 'Sets × Reps · Target')),
+        h('div', { cls: 'list' }, sug.map(({ e, sg }) => h('div', null,
+          h('span', { style: 'font-weight:500' }, e.name),
+          h('span', { cls: 'mono small', style: 'color:var(--ink2)' },
+            sg.up ? h('span', { style: 'color:var(--sage2);font-weight:600' }, '↑ ') : null,
+            (rd && rd.level === 'easy' ? Math.max(2, e.sets - 1) : e.sets) + '×' + e.reps + ' · ' + fmtKg(sg.kg) + 'kg')))))
+    ];
   } else {
     const nextId = wp.next ? wp.next.id : S.plan.queue[0];
     const nextDay = wp.next ? wp.next.d : nextTrainingAfterToday();
-    const head = t.status === 'done' ? 'Done for today' : t.status === 'skipped' ? 'Skipped today' : t.status === 'free' ? 'Weekly goal reached' : 'Rest day';
-    const sub = t.status === 'done' ? 'Nice work. Recovery is when you get stronger.' : t.status === 'skipped' ? 'No problem: ' + findWorkout(nextId).name + ' is waiting for ' + fmtDate(nextDay, { weekday: 'long' }) + '.'
-      : t.status === 'free' ? 'You hit ' + wp.goal + ' sessions this week. Rest, or train for bonus volume.' : 'Next up: ' + findWorkout(nextId).name + ' on ' + fmtDate(nextDay, { weekday: 'long' }) + '.';
-    todayBlock = [h('h2', null, head), h('div', { cls: 'card' }, h('span', { cls: 'small ink2' }, sub),
-      t.status === 'skipped' ? h('button', { cls: 'btn ghost small', onClick: unskipToday }, 'Undo skip') : null,
-      h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost small', onClick: () => startWorkout(nextId) }, 'Train anyway'), h('button', { cls: 'btn ghost small', onClick: () => openModal('swap') }, 'Pick workout'))), quickPick(null)];
+    const head = t.status === 'done' ? 'Completed for Today' : t.status === 'skipped' ? 'Session Skipped' : t.status === 'free' ? 'Weekly Goal Reached' : 'Rest Day';
+    const sub = t.status === 'done' ? 'Great session. Recovery drives muscle adaptation.'
+      : t.status === 'skipped' ? findWorkout(nextId).name + ' is queued for ' + fmtDate(nextDay, { weekday: 'long' }) + '.'
+      : t.status === 'free' ? 'You completed ' + wp.goal + ' sessions this week. Rest or add a bonus session.'
+      : 'Next scheduled: ' + findWorkout(nextId).name + ' on ' + fmtDate(nextDay, { weekday: 'long' }) + '.';
+    todayBlock = h('div', { cls: 'card' },
+      h('span', { cls: 'eyebrow' }, 'Schedule'),
+      h('h2', null, head),
+      h('span', { cls: 'small ink2' }, sub),
+      t.status === 'skipped' ? h('button', { cls: 'btn ghost small', onClick: unskipToday }, 'Undo Skip') : null,
+      h('div', { cls: 'grid2' },
+        h('button', { cls: 'btn primary small', onClick: () => startWorkout(nextId) }, icon('play', { style: 'fill:currentColor;stroke:none;width:14px' }), 'Train Anyway'),
+        h('button', { cls: 'btn ghost small', onClick: () => openModal('swap') }, icon('swap'), 'Pick Workout')));
   }
+
   return [
     h('div', { cls: 'row between' },
-      h('div', { cls: 'col' }, h('span', { cls: 'eyebrow' }, fmtDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })), h('h1', null, greet)),
-      h('button', { cls: 'icon-btn', 'aria-label': 'Devices', onClick: () => go('devices') }, icon('bt'))),
+      h('div', { cls: 'col' }, h('span', { cls: 'eyebrow' }, fmtDate(Date.now(), { weekday: 'long', day: 'numeric', month: 'short' })), h('h1', null, greet))),
+    statusBar,
     todayBlock,
-    h('button', { cls: 'card row', style: 'flex-direction:row;text-align:left', onClick: () => go('devices') },
-      h('div', { cls: 'orb', style: 'width:40px;height:40px;border-color:var(--goldline);color:var(--gold)' }, icon('heart')),
-      h('div', { cls: 'col grow' }, h('span', { style: 'font-weight:500' }, HR.source ? HR.name : 'No heart rate sensor'),
-        h('span', { cls: 'small mute' }, HR.source === 'ble' ? 'Live via Bluetooth' + (HR.battery != null ? ' · battery ' + HR.battery + '%' : '') : HR.source === 'sim' ? 'Demo mode' : 'Tap to connect your Garmin')),
-      h('span', { cls: 'row base', style: 'gap:4px' }, h('span', { cls: 'num', style: 'font-size:30px;color:var(--gold)', 'data-hr': '' }, b == null ? '—' : b), h('span', { cls: 'tiny mute' }, 'BPM'))),
     h('button', { cls: 'card', style: 'text-align:left', onClick: () => go('plan') },
-      h('div', { cls: 'row between' }, h('span', { cls: 'eyebrow' }, 'This week · ' + programOf().name), h('span', { cls: 'small', style: 'color:var(--gold)' }, wp.done + ' / ' + wp.goal)),
-      weekStrip(wp), h('span', { cls: 'small', style: 'color:' + (wp.tone === 'warn' ? 'var(--warn)' : 'var(--ink2)') }, wp.msg)),
-    rd ? h('div', { cls: 'card ' + (rd.level === 'good' ? 'sage' : 'warn'), style: rd.level === 'good' ? null : 'flex-direction:column;align-items:stretch' },
-      h('div', { cls: 'row between' }, h('span', { cls: 'eyebrow', style: 'color:inherit' }, "Today's readiness"), h('button', { cls: 'small', style: 'color:var(--gold);min-height:32px', onClick: () => openModal('checkin') }, 'Edit')),
-      h('div', { cls: 'row base wrap' }, h('span', { cls: 'num it', style: 'font-size:34px;color:' + (rd.level === 'good' ? 'var(--sage2)' : 'var(--warn)') }, rd.label),
-        h('span', { cls: 'small ink2' }, 'Sleep ' + rd.sleep + (rd.rhr != null ? ' · RHR ' + rd.rhr + (rd.base != null ? ' (avg ' + rd.base + ')' : '') : ''))),
-      h('span', { cls: 'small ink2' }, rd.text))
-      : h('button', { cls: 'card sage', style: 'text-align:left', onClick: () => openModal('checkin') },
-        h('span', { cls: 'eyebrow', style: 'color:var(--sage)' }, "Today's readiness"),
-        h('span', { style: 'font-weight:500' }, 'Do your 1-minute morning check-in'),
-        h('span', { cls: 'small ink2' }, 'Sleep, soreness and resting heart rate decide whether to push or hold back today.')),
-    !storageOk ? h('p', { cls: 'tiny mute' }, 'Storage is unavailable in this view, so workouts will not be kept after you close it.') : null
+      h('div', { cls: 'row between' }, h('span', { cls: 'eyebrow' }, 'Weekly Progress · ' + programOf().name), h('span', { cls: 'small', style: 'color:var(--gold);font-weight:600' }, wp.done + ' / ' + wp.goal)),
+      weekStrip(wp),
+      h('span', { cls: 'small', style: 'color:' + (wp.tone === 'warn' ? 'var(--warn)' : 'var(--mute)') }, wp.msg)),
+    !storageOk ? h('p', { cls: 'tiny mute' }, 'Browser storage is restricted; sessions may not persist.') : null
   ];
 }
 
@@ -710,50 +712,49 @@ function viewPlan() {
     for (const id of q.slice(0, Math.max(0, 5 - upcoming.length))) upcoming.push({ id, when: 'Next week' }); }
   const mine = S.customWorkouts;
   return [
-    header('Plan', 'Your week'),
+    header('Plan', 'Weekly Schedule'),
     h('div', { cls: 'card' },
-      h('div', { cls: 'row between' }, h('span', { style: 'font-weight:500' }, wp.done + ' of ' + wp.goal + ' workouts'), h('span', { cls: 'small mute' }, prog.name)),
+      h('div', { cls: 'row between' }, h('span', { style: 'font-weight:600' }, wp.done + ' of ' + wp.goal + ' workouts'), h('span', { cls: 'small mute' }, prog.name)),
       weekStrip(wp, true), h('span', { cls: 'small', style: 'color:' + (wp.tone === 'warn' ? 'var(--warn)' : 'var(--ink2)') }, wp.msg)),
-    h('div', { cls: 'card' }, h('span', { style: 'font-weight:500' }, 'Up next'),
-      h('div', { cls: 'list' }, upcoming.map(u => h('div', null, h('span', null, findWorkout(u.id).name), h('span', { cls: 'mute' }, u.when + (u.mk ? ' · make-up' : ''))))),
-      h('span', { cls: 'tiny mute' }, 'Workouts run in order like a queue. Skip a day and the same workout simply waits for your next training day.')),
-    h('div', { cls: 'card' }, h('span', { style: 'font-weight:500' }, 'Training days'),
+    h('div', { cls: 'card' }, h('span', { style: 'font-weight:600' }, 'Queue Order'),
+      h('div', { cls: 'list' }, upcoming.map(u => h('div', null, h('span', null, findWorkout(u.id).name), h('span', { cls: 'small mute' }, u.when + (u.mk ? ' · make-up' : ''))))),
+      h('span', { cls: 'tiny mute' }, 'Skipping a day shifts the queue forward so no workout is ever lost.')),
+    h('div', { cls: 'card' }, h('span', { style: 'font-weight:600' }, 'Training Days'),
       h('div', { cls: 'chips', role: 'group', 'aria-label': 'Training days' }, dayOrder.map(d => h('button', { 'aria-pressed': S.plan.days.includes(d) ? 'true' : 'false', onClick: () => {
         const on = S.plan.days.includes(d); if (on && S.plan.days.length === 1) { showToast('Keep at least one training day.'); return; }
         S.plan.days = on ? S.plan.days.filter(x => x !== d) : S.plan.days.concat(d); save(); render(); } }, DOW[d]))),
-      h('span', { cls: 'small ink2' }, 'Weekly goal: ' + S.plan.days.length + ' workout' + (S.plan.days.length > 1 ? 's' : '') + '. ' + (S.plan.days.length < cyc.length ? 'Your rotation has ' + cyc.length + ' workouts, so it carries on into next week.' : '')),
-      h('div', { cls: 'row between' }, h('div', { cls: 'col' }, h('span', { style: 'font-weight:500' }, 'Make-up days'), h('span', { cls: 'small mute' }, 'If you skip, suggest a rest day to catch up so the weekly goal still lands')),
+      h('div', { cls: 'row between', style: 'margin-top:4px' }, h('div', { cls: 'col' }, h('span', { style: 'font-weight:600' }, 'Auto Make-up Days'), h('span', { cls: 'small mute' }, 'Suggest a rest day to catch up if you skip')),
         h('button', { cls: 'switch', role: 'switch', 'aria-checked': S.plan.makeup ? 'true' : 'false', 'aria-label': 'Make-up days', onClick: () => { S.plan.makeup = !S.plan.makeup; save(); render(); } }, h('span')))),
-    h('h2', null, 'Program'),
-    PROGRAMS.map(p => h('button', { cls: 'card' + (p.id === prog.id ? ' gold' : ''), style: 'text-align:left;gap:4px', 'aria-pressed': p.id === prog.id ? 'true' : 'false', onClick: () => { if (p.id !== prog.id) { setProgram(p.id); render(); showToast(p.name + ' selected. Training days set to ' + p.days.map(d => DOW[d]).join(', ') + '; change them any time.'); } } },
-      h('div', { cls: 'row between' }, h('span', { style: 'font-weight:500' }, p.name), h('span', { cls: 'pill' + (p.id === prog.id ? '' : ' breath') }, p.id === prog.id ? 'Current' : p.id === 'custom' ? 'Custom' : p.days.length + ' days')),
+    h('h2', null, 'Split Program'),
+    PROGRAMS.map(p => h('button', { cls: 'card' + (p.id === prog.id ? ' gold' : ''), style: 'text-align:left;gap:4px', 'aria-pressed': p.id === prog.id ? 'true' : 'false', onClick: () => { if (p.id !== prog.id) { setProgram(p.id); render(); showToast(p.name + ' active.'); } } },
+      h('div', { cls: 'row between' }, h('span', { style: 'font-weight:600' }, p.name), h('span', { cls: 'pill' + (p.id === prog.id ? '' : ' breath') }, p.id === prog.id ? 'Active' : p.id === 'custom' ? 'Custom' : p.days.length + 'd / wk')),
       h('span', { cls: 'small ink2' }, p.note), h('span', { cls: 'tiny mute' }, p.level + (p.id === 'custom' ? '' : ' · ' + p.cycle.map(id => findWorkout(id).name).join(' → '))))),
-    prog.id === 'custom' ? h('div', { cls: 'card gold' }, h('span', { style: 'font-weight:500' }, 'My rotation'),
+    prog.id === 'custom' ? h('div', { cls: 'card gold' }, h('span', { style: 'font-weight:600' }, 'Custom Rotation'),
       h('div', { cls: 'list' }, S.plan.customCycle.map((id, i) => h('div', { style: 'align-items:center' }, h('span', null, (i + 1) + '. ' + findWorkout(id).name),
         h('span', { cls: 'row', style: 'gap:4px' },
-          h('button', { cls: 'icon-btn', style: 'width:36px;height:36px', 'aria-label': 'Move up', disabled: i === 0 || null, onClick: () => { const c = S.plan.customCycle; [c[i - 1], c[i]] = [c[i], c[i - 1]]; S.plan.queue = []; ensureQueue(); save(); render(); } }, icon('upar')),
-          h('button', { cls: 'icon-btn', style: 'width:36px;height:36px', 'aria-label': 'Remove', onClick: () => { if (S.plan.customCycle.length === 1) { showToast('Keep at least one workout.'); return; } S.plan.customCycle.splice(i, 1); S.plan.queue = []; ensureQueue(); save(); render(); } }, icon('x')))))),
-      h('label', { cls: 'field' }, 'Add a workout to the rotation', h('select', { onChange: e => { if (!e.target.value) return; S.plan.customCycle.push(e.target.value); S.plan.queue = []; ensureQueue(); save(); render(); } },
+          h('button', { cls: 'icon-btn', style: 'width:34px;height:34px', 'aria-label': 'Move up', disabled: i === 0 || null, onClick: () => { const c = S.plan.customCycle; [c[i - 1], c[i]] = [c[i], c[i - 1]]; S.plan.queue = []; ensureQueue(); save(); render(); } }, icon('upar')),
+          h('button', { cls: 'icon-btn', style: 'width:34px;height:34px', 'aria-label': 'Remove', onClick: () => { if (S.plan.customCycle.length === 1) { showToast('Keep at least one workout.'); return; } S.plan.customCycle.splice(i, 1); S.plan.queue = []; ensureQueue(); save(); render(); } }, icon('x')))))),
+      h('label', { cls: 'field' }, 'Add workout to rotation', h('select', { onChange: e => { if (!e.target.value) return; S.plan.customCycle.push(e.target.value); S.plan.queue = []; ensureQueue(); save(); render(); } },
         h('option', { value: '' }, 'Choose…'), allWorkouts().map(w => h('option', { value: w.id }, w.name))))) : null,
-    h('div', { cls: 'row between base' }, h('h2', null, 'Workouts'), h('button', { cls: 'small', style: 'color:var(--gold);min-height:44px', onClick: () => { wdraft = null; go('wedit', 'new'); } }, '+ Create workout')),
-    mine.length ? [h('span', { cls: 'eyebrow' }, 'Mine'), mine.map(w => wRow(w))] : h('span', { cls: 'small mute' }, 'Build your own workout, or open any workout below and tap "Duplicate & edit".'),
-    h('span', { cls: 'eyebrow' }, 'Built in'), BUILTIN.map(w => wRow(w)),
-    h('button', { cls: 'small', style: 'color:var(--mute);min-height:44px', onClick: () => { S.plan.queue = cycleOf().slice(); S.plan.override = null; save(); render(); showToast('Rotation restarted from ' + findWorkout(S.plan.queue[0]).name + '.'); } }, 'Restart rotation from the first workout')
+    h('div', { cls: 'row between base' }, h('h2', null, 'Routines'), h('button', { cls: 'small', style: 'color:var(--gold);font-weight:600;min-height:40px', onClick: () => { wdraft = null; go('wedit', 'new'); } }, '+ Create Routine')),
+    mine.length ? [h('span', { cls: 'eyebrow' }, 'Custom'), mine.map(w => wRow(w))] : null,
+    h('span', { cls: 'eyebrow' }, 'Templates'), BUILTIN.map(w => wRow(w)),
+    h('button', { cls: 'small', style: 'color:var(--mute);min-height:40px', onClick: () => { S.plan.queue = cycleOf().slice(); S.plan.override = null; save(); render(); showToast('Rotation reset to ' + findWorkout(S.plan.queue[0]).name + '.'); } }, 'Reset rotation queue')
   ];
 }
 const wRow = w => h('button', { cls: 'card', style: 'flex-direction:row;align-items:center;text-align:left', onClick: () => { wdraft = null; go('wedit', w.id); } },
-  h('div', { cls: 'col grow' }, h('span', { style: 'font-weight:500' }, w.name), h('span', { cls: 'small mute' }, (w.focus ? w.focus + ' · ' : '') + w.ex.length + ' exercises')), icon('chev', { style: 'color:var(--mute)' }));
+  h('div', { cls: 'col grow' }, h('span', { style: 'font-weight:600' }, w.name), h('span', { cls: 'small mute' }, (w.focus ? w.focus + ' · ' : '') + w.ex.length + ' exercises')), icon('chev', { style: 'color:var(--mute)' }));
 
 let wdraft = null;
 function viewWorkoutEdit() {
   const id = S.param; const src = id === 'new' ? null : findWorkout(id);
   if (id !== 'new' && !src) { S.view = 'plan'; return viewPlan(); }
   if (src && src.builtin) {
-    return [header('Workout', src.name, () => go('plan')),
-      h('span', { cls: 'small ink2', style: 'margin-top:-8px' }, src.focus),
-      h('div', { cls: 'card' }, h('div', { cls: 'list' }, src.ex.map(e => h('div', null, h('span', null, e.name), h('span', { cls: 'mute' }, e.sets + ' × ' + e.reps + ' · ' + lib(e.name)[0]))))),
-      h('button', { cls: 'btn primary', onClick: () => { S.plan.override = { date: dayKey(Date.now()), id: src.id }; delete S.skips[dayKey(Date.now())]; save(); go('home'); } }, 'Do this today'),
-      h('button', { cls: 'btn ghost', onClick: () => { wdraft = { id: 'new', name: src.name + ' (mine)', ex: src.ex.map(e => ({ ...e })) }; go('wedit', 'new'); } }, 'Duplicate & edit')];
+    return [header('Template', src.name, () => go('plan')),
+      h('span', { cls: 'small ink2', style: 'margin-top:-6px' }, src.focus),
+      h('div', { cls: 'card' }, h('div', { cls: 'list' }, src.ex.map(e => h('div', null, h('span', null, e.name), h('span', { cls: 'mono small mute' }, e.sets + '×' + e.reps + ' · ' + lib(e.name)[0]))))),
+      h('button', { cls: 'btn primary', onClick: () => { S.plan.override = { date: dayKey(Date.now()), id: src.id }; delete S.skips[dayKey(Date.now())]; save(); go('home'); } }, 'Do This Today'),
+      h('button', { cls: 'btn ghost', onClick: () => { wdraft = { id: 'new', name: src.name + ' (Custom)', ex: src.ex.map(e => ({ ...e })) }; go('wedit', 'new'); } }, 'Duplicate & Edit')];
   }
   if (!wdraft || wdraft.id !== id) wdraft = src ? { id: src.id, name: src.name, ex: src.ex.map(e => ({ ...e })) } : { id: 'new', name: '', ex: [] };
   const d = wdraft;
@@ -761,139 +762,234 @@ function viewWorkoutEdit() {
   const groupsSel = (onPick, label) => h('select', { 'aria-label': label, onChange: ev => { if (ev.target.value) onPick(ev.target.value); } }, h('option', { value: '' }, label),
     GROUPS.map(g => h('optgroup', { label: g }, Object.keys(LIB).filter(n => LIB[n][0] === g).map(n => h('option', { value: n }, n)))));
   return [
-    header(src ? 'Edit workout' : 'New workout', d.name || 'Untitled', () => go('plan')),
-    h('label', { cls: 'field' }, 'Name', h('input', { type: 'text', maxlength: 40, value: d.name, placeholder: 'e.g. Chest & Triceps (mine)', onInput: ev => { d.name = ev.target.value; } })),
-    d.ex.length ? null : h('span', { cls: 'small mute' }, 'Add exercises below. Weights start from sensible defaults and Tempo suggests increases as you progress.'),
+    header(src ? 'Edit Routine' : 'New Routine', d.name || 'Untitled', () => go('plan')),
+    h('label', { cls: 'field' }, 'Routine Name', h('input', { type: 'text', maxlength: 40, value: d.name, placeholder: 'e.g. Upper Strength', onInput: ev => { d.name = ev.target.value; } })),
     d.ex.map((e, i) => h('div', { cls: 'card', style: 'gap:8px' },
-      h('div', { cls: 'row between' }, h('div', { cls: 'col' }, h('span', { style: 'font-weight:500' }, (i + 1) + '. ' + e.name), h('span', { cls: 'tiny mute' }, lib(e.name)[0])),
+      h('div', { cls: 'row between' }, h('div', { cls: 'col' }, h('span', { style: 'font-weight:600' }, (i + 1) + '. ' + e.name), h('span', { cls: 'tiny mute' }, lib(e.name)[0])),
         h('span', { cls: 'row', style: 'gap:4px' },
-          h('button', { cls: 'icon-btn', style: 'width:36px;height:36px', 'aria-label': 'Move up', disabled: i === 0 || null, onClick: () => { [d.ex[i - 1], d.ex[i]] = [d.ex[i], d.ex[i - 1]]; render(); } }, icon('upar')),
-          h('button', { cls: 'icon-btn', style: 'width:36px;height:36px', 'aria-label': 'Move down', disabled: i === d.ex.length - 1 || null, onClick: () => { [d.ex[i + 1], d.ex[i]] = [d.ex[i], d.ex[i + 1]]; render(); } }, icon('dnar')),
-          h('button', { cls: 'icon-btn', style: 'width:36px;height:36px', 'aria-label': 'Remove ' + e.name, onClick: () => { d.ex.splice(i, 1); render(); } }, icon('trash')))),
+          h('button', { cls: 'icon-btn', style: 'width:34px;height:34px', 'aria-label': 'Move up', disabled: i === 0 || null, onClick: () => { [d.ex[i - 1], d.ex[i]] = [d.ex[i], d.ex[i - 1]]; render(); } }, icon('upar')),
+          h('button', { cls: 'icon-btn', style: 'width:34px;height:34px', 'aria-label': 'Move down', disabled: i === d.ex.length - 1 || null, onClick: () => { [d.ex[i + 1], d.ex[i]] = [d.ex[i], d.ex[i + 1]]; render(); } }, icon('dnar')),
+          h('button', { cls: 'icon-btn', style: 'width:34px;height:34px', 'aria-label': 'Remove ' + e.name, onClick: () => { d.ex.splice(i, 1); render(); } }, icon('trash')))),
       h('div', { cls: 'grid2' }, h('label', { cls: 'field' }, 'Sets', numIn(e, 'sets', 1, 10, 'Sets for ' + e.name)), h('label', { cls: 'field' }, 'Reps', numIn(e, 'reps', 1, 50, 'Reps for ' + e.name))))),
-    d.ex.length < 20 ? groupsSel(n => { d.ex.push({ name: n, sets: 3, reps: 10 }); render(); }, '+ Add exercise') : null,
+    d.ex.length < 20 ? groupsSel(n => { d.ex.push({ name: n, sets: 3, reps: 10 }); render(); }, '+ Add Exercise') : null,
     h('button', { cls: 'btn primary', onClick: () => {
-      const name = d.name.trim().slice(0, 40); if (!name) { showToast('Give the workout a name.'); return; } if (!d.ex.length) { showToast('Add at least one exercise.'); return; }
+      const name = d.name.trim().slice(0, 40); if (!name) { showToast('Enter a routine name.'); return; } if (!d.ex.length) { showToast('Add at least one exercise.'); return; }
       const focusGroups = [...majorsOf(d.ex.map(e => e.name))].join(', ');
       if (src) Object.assign(src, { name, ex: d.ex.map(e => ({ ...e })), focus: focusGroups });
       else { const w = { id: 'c_' + uid().replace(/[^a-z0-9]/g, '').slice(0, 20), name, short: name.split(/\s+/)[0].slice(0, 6), focus: focusGroups, builtin: false, ex: d.ex.map(e => ({ ...e })) }; S.customWorkouts.push(w);
         if (programOf().id === 'custom') { S.plan.customCycle.push(w.id); S.plan.queue = []; ensureQueue(); } }
-      save(); wdraft = null; go('plan'); showToast('Saved ' + name + (programOf().id === 'custom' || src ? '.' : '. Add it to a plan with "My own plan", or swap it in on any day.'));
-    } }, 'Save workout'),
-    src ? h('button', { cls: 'btn ghost', onClick: () => { S.plan.override = { date: dayKey(Date.now()), id: src.id }; delete S.skips[dayKey(Date.now())]; save(); go('home'); } }, 'Do this today') : null,
-    src ? h('button', { cls: 'btn ghost small', style: 'color:var(--red);border-color:#5A3A33', onClick: () => openModal('delw') }, 'Delete workout') : null
+      save(); wdraft = null; go('plan'); showToast('Saved ' + name + '.');
+    } }, 'Save Routine'),
+    src ? h('button', { cls: 'btn ghost', onClick: () => { S.plan.override = { date: dayKey(Date.now()), id: src.id }; delete S.skips[dayKey(Date.now())]; save(); go('home'); } }, 'Do This Today') : null,
+    src ? h('button', { cls: 'btn ghost small', style: 'color:var(--red);border-color:#5A3A33', onClick: () => openModal('delw') }, 'Delete Routine') : null
   ];
 }
 
+/* ---------- ACTIVE WORKOUT SESSION (STREAMLINED & EFFICIENT) ---------- */
 function viewWorkout() {
   const a = S.active; if (!a) { S.view = 'home'; return viewHome(); }
   const top = h('div', { cls: 'row between' },
-    h('button', { cls: 'icon-btn', 'aria-label': 'Home', onClick: () => { T.stop(); go('home'); } }, icon('back')),
-    h('span', { cls: 'small mute', style: 'letter-spacing:.1em;text-align:center', ref: el => R.clock = el }, a.routineName.toUpperCase() + ' · ' + fmtTime((Date.now() - a.start) / 1000)),
+    h('button', { cls: 'icon-btn', 'aria-label': 'Minimize to Home', onClick: () => { T.stop(); go('home'); } }, icon('back')),
+    h('span', { cls: 'mono small mute', style: 'text-align:center', ref: el => R.clock = el }, a.routineName.toUpperCase() + ' · ' + fmtTime((Date.now() - a.start) / 1000)),
     hrBadge());
-  return [top, a.phase === 'rest' ? viewRest() : viewSet(curEx())];
+
+  const exNav = h('div', { cls: 'ex-pills', role: 'tablist', 'aria-label': 'Exercises' },
+    a.exercises.map((e, i) => {
+      const isDone = e.sets.length >= e.targetSets;
+      const isCur = i === a.exIdx;
+      return h('button', {
+        cls: 'ex-pill' + (isCur ? ' active' : '') + (isDone ? ' done' : ''),
+        onClick: () => { T.reset(); a.exIdx = i; a.phase = 'set'; a.rest = null; a.setStart = null; save(); render(); }
+      }, (isDone ? '✓ ' : (i + 1) + '. ') + e.name);
+    }));
+
+  return [top, exNav, a.phase === 'rest' ? viewRest() : viewSet(curEx())];
 }
+
 const chip = (label, onClick, aria) => h('button', { cls: 'chip', 'aria-label': aria || label, onClick }, label, h('span', { cls: 'caret', 'aria-hidden': 'true' }, '▾'));
+
 function viewSet(ex) {
-  const a = S.active; const mode = breathMode(); const setNo = ex.sets.length + 1; const extra = ex.sets.length >= ex.targetSets;
+  const mode = breathMode(); const setNo = ex.sets.length + 1; const extra = ex.sets.length >= ex.targetSets;
   const C = 2 * Math.PI * 47; const tp = TEMPOS[S.profile.tempo];
+
+  const kgVal = h('span', { cls: 'num', style: 'font-size:26px' }, fmtKg(ex.kg));
+  const repVal = h('span', { cls: 'num', style: 'font-size:26px', ref: el => R.reps = el }, String(ex.targetReps));
+
+  const adjKg = delta => {
+    ex.kg = Math.max(0, Math.round((ex.kg + delta) * 100) / 100);
+    kgVal.textContent = fmtKg(ex.kg);
+    save();
+    updateSetUi();
+  };
+  const adjReps = delta => {
+    if (T.running || T.reps > 0) {
+      T.reps = clamp(T.reps + delta, 1, 50);
+    } else {
+      ex.targetReps = clamp(ex.targetReps + delta, 1, 50);
+      save();
+    }
+    updateSetUi();
+  };
+
   return h('div', { cls: 'workout' },
     h('div', { cls: 'col', style: 'gap:4px' },
-      h('div', { cls: 'row between' }, h('span', { cls: 'eyebrow' }, extra ? 'Extra set ' + setNo : 'Set ' + setNo + ' of ' + ex.targetSets),
-        h('button', { cls: 'small', style: 'color:var(--gold);min-height:36px', onClick: () => openModal('exlist') }, 'Exercise ' + (a.exIdx + 1) + ' of ' + a.exercises.length + ' ▾')),
-      h('h1', { style: 'font-size:32px' }, ex.name),
-      h('button', { cls: 'target', onClick: () => openModal('target'), 'aria-label': 'Change weight or reps for this set' },
-        h('span', { cls: 'num', style: 'font-size:26px' }, fmtKg(ex.kg) + ' kg × ' + ex.targetReps),
-        ex.suggestUp ? h('span', { cls: 'pill sage' }, '+' + fmtKg(ex.inc) + ' kg') : null,
-        h('span', { cls: 'small', style: 'color:var(--gold);margin-left:auto' }, 'Change')),
+      h('div', { cls: 'row between' },
+        h('span', { cls: 'pill' + (extra ? ' breath' : '') }, extra ? 'Extra Set ' + setNo : 'Set ' + setNo + ' of ' + ex.targetSets),
+        ex.suggestUp ? h('span', { cls: 'pill sage' }, '↑ +' + fmtKg(ex.inc) + ' kg') : null),
+      h('h1', { style: 'font-size:26px;margin-top:2px' }, ex.name),
       lastLine(ex.name)),
-    h('button', { cls: 'ring big', 'aria-label': 'Tap to start or pause', onClick: () => { T.running ? T.stop() : T.start(); updateSetUi(); } },
-      s('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#24302F', 'stroke-width': 1 }),
-        s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#9FB8C4', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-dasharray': '0 ' + C, ref: el => { R.arc = el; R.C = C; } })),
+
+    /* 1-Tap Inline Weight & Reps Steppers */
+    h('div', { cls: 'inline-controls' },
+      h('div', { cls: 'ctrl-box' },
+        h('span', { cls: 'tiny mute', style: 'letter-spacing:.08em' }, 'WEIGHT (KG)'),
+        h('div', { cls: 'ctrl-row' },
+          h('button', { cls: 'ctrl-btn', 'aria-label': 'Decrease weight', onClick: () => adjKg(-ex.inc) }, '−'),
+          kgVal,
+          h('button', { cls: 'ctrl-btn', 'aria-label': 'Increase weight', onClick: () => adjKg(ex.inc) }, '+'))),
+      h('div', { cls: 'ctrl-box' },
+        h('span', { cls: 'tiny mute', style: 'letter-spacing:.08em', ref: el => R.repLbl = el }, 'TARGET REPS'),
+        h('div', { cls: 'ctrl-row' },
+          h('button', { cls: 'ctrl-btn', 'aria-label': 'Decrease reps', onClick: () => adjReps(-1) }, '−'),
+          repVal,
+          h('button', { cls: 'ctrl-btn', 'aria-label': 'Increase reps', onClick: () => adjReps(1) }, '+')))),
+
+    /* Interactive Tempo & Breathing Ring */
+    h('button', { cls: 'ring tap', 'aria-label': 'Tap to start or pause tempo guide', onClick: () => { T.running ? T.stop() : T.start(); updateSetUi(); } },
+      s('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' },
+        s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#1E282B', 'stroke-width': 1.5 }),
+        s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#8EB8C9', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-dasharray': '0 ' + C, ref: el => { R.arc = el; R.C = C; } })),
       h('span', { cls: 'core breathcore', ref: el => R.core = el, 'aria-live': 'polite' },
-        h('span', { cls: 'tiny', style: 'letter-spacing:.2em;color:var(--breath)', ref: el => R.cue0 = el }),
-        h('span', { cls: 'num it', style: 'font-size:30px;color:var(--breath2)', ref: el => R.cue1 = el }),
-        h('span', { cls: 'small', style: 'color:#B8B1A5', ref: el => R.cue2 = el }),
-        h('span', { cls: 'tiny', style: 'color:var(--mute);margin-top:4px', ref: el => R.hint = el }))),
-    h('div', { cls: 'reprow' },
-      h('button', { cls: 'icon-btn', 'aria-label': 'One rep less', onClick: () => { T.reps = Math.max(0, T.reps - 1); updateSetUi(); } }, '−'),
-      h('span', { cls: 'row base', style: 'gap:6px' }, h('span', { cls: 'num', style: 'font-size:52px', ref: el => R.reps = el }, '0'), h('span', { cls: 'mute', style: 'letter-spacing:.1em' }, '/ ' + ex.targetReps + ' REPS')),
-      h('button', { cls: 'icon-btn', 'aria-label': 'One rep more', onClick: () => { T.reps = Math.min(50, T.reps + 1); updateSetUi(); } }, '+')),
+        h('span', { cls: 'tiny', style: 'letter-spacing:.14em;font-weight:600;color:var(--breath)', ref: el => R.cue0 = el }),
+        h('span', { cls: 'num', style: 'font-size:24px;color:var(--breath2);margin:2px 0', ref: el => R.cue1 = el }),
+        h('span', { cls: 'tiny', style: 'color:var(--ink2)', ref: el => R.cue2 = el }),
+        h('span', { cls: 'tiny', style: 'color:var(--mute);margin-top:2px', ref: el => R.hint = el }))),
+
     h('div', { cls: 'tempo', ref: el => R.tempo = el, style: 'grid-template-columns:' + phases().map(p => p.d / 1000 + 'fr').join(' ') }, phases().map(() => h('i'))),
+
     h('div', { cls: 'chips2' },
       chip(mode === 'brace' ? 'Bracing' : 'Rhythmic', () => openModal('setopts'), 'Breathing mode'),
       chip('Tempo ' + tp.t.join('-'), () => openModal('setopts'), 'Tempo'),
-      chip(S.profile.voice === 'off' ? 'Voice off' : S.profile.voice === 'id' ? 'Suara ID' : 'Voice EN', () => openModal('setopts'), 'Voice')),
-    mode === 'brace' ? h('span', { cls: 'tiny', style: 'color:var(--warn);text-align:center' }, 'Breath holding spikes blood pressure. Skip it if you have hypertension.') : null,
+      chip(S.profile.voice === 'off' ? 'Voice Off' : S.profile.voice === 'id' ? 'Suara ID' : 'Voice EN', () => openModal('setopts'), 'Voice')),
+
     h('div', { cls: 'actionbar', ref: el => R.bar = el }),
-    h('button', { cls: 'small', style: 'color:var(--mute);min-height:40px', onClick: () => openModal('end') }, 'End workout'));
+    h('button', { cls: 'tiny mute', style: 'min-height:32px;text-align:center', onClick: () => openModal('end') }, 'Finish & Save Session')
+  );
 }
+
 function setDone() {
-  const ex = curEx(); const reps = T.reps > 0 ? T.reps : ex.targetReps;
+  const ex = curEx();
+  const reps = T.reps > 0 ? T.reps : ex.targetReps;
   completeSet(ex.kg, reps);
 }
+
 function updateSetUi() {
   if (!R.cue1 || !S.active || S.active.phase !== 'set') return;
-  const mode = breathMode(); const P = phases(); const key = T.phase === -2 ? 'ready' : T.phase < 0 ? 'idle' : (P[T.phase] || P[0]).k; const c = CUES[mode][key].slice();
-  const target = curEx().targetReps; const finished = !T.running && T.reps >= target; const paused = !T.running && T.reps > 0 && !finished;
-  if (key === 'ready') c[1] = String(Math.max(1, Math.ceil((LEAD_MS - (Date.now() - T.phaseStart)) / 1000)));
-  if (key === 'idle') { if (finished) { c[0] = 'SET COMPLETE'; c[1] = 'Well done'; c[2] = 'log it below'; } else if (paused) { c[0] = 'PAUSED'; c[1] = 'Take a breath'; c[2] = 'reps are kept'; } }
-  R.cue0.textContent = c[0]; R.cue1.textContent = c[1]; R.cue2.textContent = c[2];
-  R.hint.textContent = T.running ? 'tap to pause' : finished ? '' : paused ? 'tap to resume' : 'tap to start';
-  R.reps.textContent = T.reps;
+  const ex = curEx();
+  const mode = breathMode(); const P = phases();
+  const key = T.phase === -2 ? 'ready' : T.phase < 0 ? 'idle' : (P[T.phase] || P[0]).k;
+  const c = CUES[mode][key].slice();
+  const target = ex.targetReps;
+  const finished = !T.running && T.reps >= target;
+  const paused = !T.running && T.reps > 0 && !finished;
+
+  if (key === 'ready') c[1] = String(Math.max(1, Math.ceil((LEAD_MS - (Date.now() - T.phaseStart)) / 1000))) + 's';
+  if (key === 'idle') {
+    if (finished) { c[0] = 'COMPLETE'; c[1] = T.reps + ' Reps'; c[2] = 'tap log below'; }
+    else if (paused) { c[0] = 'PAUSED'; c[1] = T.reps + ' / ' + target; c[2] = 'tap ring to resume'; }
+  }
+
+  R.cue0.textContent = c[0];
+  R.cue1.textContent = c[1];
+  R.cue2.textContent = c[2];
+  R.hint.textContent = T.running ? 'tap to pause' : finished ? '' : paused ? '' : 'optional audio/haptic';
+
+  if (T.running || T.reps > 0) {
+    R.repLbl.textContent = 'REPS DONE';
+    R.reps.textContent = T.reps;
+    R.reps.style.color = 'var(--breath2)';
+  } else {
+    R.repLbl.textContent = 'TARGET REPS';
+    R.reps.textContent = target;
+    R.reps.style.color = 'var(--ink)';
+  }
+
   const frac = T.phase < 0 ? T.reps / target : (T.reps + Math.min(1, (P.slice(0, T.phase).reduce((t0, p) => t0 + p.d, 0) + (Date.now() - T.phaseStart)) / cycleMs())) / target;
   R.arc.setAttribute('stroke-dasharray', (clamp(frac, 0, 1) * R.C).toFixed(1) + ' ' + R.C);
   R.core.style.transform = key === 'lower' ? 'scale(1.04)' : key === 'press' ? 'scale(0.96)' : 'scale(1)';
   [...R.tempo.children].forEach((el, i) => el.classList.toggle('on', T.phase >= 0 && i <= T.phase));
-  // the action bar changes with the state of the set; it is rebuilt only when that state changes
+
   const st = T.running ? 'run' : finished ? 'fin' : paused ? 'pause' : 'idle';
-  const nDone = T.reps > 0 ? T.reps : target; const doneLabel = 'Done · ' + nDone + (nDone === 1 ? ' rep' : ' reps');
+  const nDone = T.reps > 0 ? T.reps : target;
+  const doneLabel = 'Log ' + fmtKg(ex.kg) + 'kg × ' + nDone;
   if (R.bar.dataset.st === st && R.bar.dataset.dl === doneLabel) return;
   R.bar.dataset.st = st; R.bar.dataset.dl = doneLabel;
   while (R.bar.firstChild) R.bar.removeChild(R.bar.firstChild);
-  const restart = h('button', { cls: 'btn ghost', onClick: () => T.restart() }, icon('restart'), 'Restart');
-  const done = h('button', { cls: 'btn primary', onClick: setDone }, icon('check'), doneLabel);
-  if (st === 'idle') append(R.bar, [h('button', { cls: 'btn primary big2', onClick: () => { T.start(); updateSetUi(); } }, icon('play', { style: 'fill:currentColor;stroke:none;width:16px' }), 'Start set'),
-    h('button', { cls: 'btn ghost small', onClick: setDone }, 'No tempo, log ' + target + ' reps')]);
-  else if (st === 'run') append(R.bar, [h('div', { cls: 'grid3b' }, restart, h('button', { cls: 'btn ghost', onClick: () => { T.stop(); updateSetUi(); } }, icon('pause'), 'Pause'), done)]);
-  else if (st === 'pause') append(R.bar, [h('div', { cls: 'grid3b' }, restart, h('button', { cls: 'btn ghost', onClick: () => { T.start(); updateSetUi(); } }, icon('play', { style: 'fill:currentColor;stroke:none;width:14px' }), 'Resume'), done)]);
-  else append(R.bar, [h('button', { cls: 'btn primary big2', onClick: setDone }, icon('check'), 'Log ' + T.reps + (T.reps === 1 ? ' rep' : ' reps')), h('button', { cls: 'btn ghost small', onClick: () => T.restart() }, icon('restart'), 'Redo this set')]);
+
+  const restart = h('button', { cls: 'btn ghost', onClick: () => T.restart() }, icon('restart'), 'Reset');
+  const done = h('button', { cls: 'btn primary big2', onClick: setDone }, icon('check'), doneLabel);
+
+  if (st === 'idle') {
+    append(R.bar, [h('div', { cls: 'grid-act' },
+      h('button', { cls: 'btn ghost', onClick: () => { T.start(); updateSetUi(); } }, icon('play', { style: 'fill:currentColor;stroke:none;width:14px' }), 'Tempo Guide'),
+      done)]);
+  } else if (st === 'run') {
+    append(R.bar, [h('div', { cls: 'grid3b' },
+      restart,
+      h('button', { cls: 'btn ghost', onClick: () => { T.stop(); updateSetUi(); } }, icon('pause'), 'Pause'),
+      done)]);
+  } else if (st === 'pause') {
+    append(R.bar, [h('div', { cls: 'grid3b' },
+      restart,
+      h('button', { cls: 'btn ghost', onClick: () => { T.start(); updateSetUi(); } }, icon('play', { style: 'fill:currentColor;stroke:none;width:14px' }), 'Resume'),
+      done)]);
+  } else {
+    append(R.bar, [h('div', { cls: 'grid-act' },
+      h('button', { cls: 'btn ghost', onClick: () => T.restart() }, icon('restart'), 'Redo'),
+      done)]);
+  }
 }
 
 function viewRest() {
   const a = S.active; const r = a.rest; const nt = nextTarget(); const ls = r.set; const lex = a.exercises.find(e => e.sets.includes(ls)) || curEx();
   const C = 2 * Math.PI * 47;
   return h('div', { cls: 'workout' },
-    h('div', { cls: 'col', style: 'gap:6px' },
-      h('h1', null, 'Rest'),
-      h('button', { cls: 'target', onClick: () => openModal('editset'), 'aria-label': 'Edit the set you just logged' },
-        icon('check', { style: 'color:var(--sage2)' }), h('span', { cls: 'small ink2' }, 'Logged ' + lex.name + ' · '), h('span', { cls: 'num', style: 'font-size:20px' }, fmtKg(ls.kg) + ' kg × ' + ls.reps),
-        h('span', { cls: 'small', style: 'color:var(--gold);margin-left:auto' }, 'Edit'))),
-    h('div', { cls: 'col', style: 'align-items:center;gap:8px' },
+    h('div', { cls: 'row between' },
+      h('div', { cls: 'col' }, h('span', { cls: 'eyebrow', style: 'color:var(--sage2)' }, 'Rest & Recover'), h('h1', null, 'Recovery')),
+      h('button', { cls: 'pill', onClick: () => openModal('editset') }, '✓ ' + fmtKg(ls.kg) + '×' + ls.reps + ' ✎')),
+    h('div', { cls: 'col', style: 'align-items:center;gap:6px;margin:4px 0' },
       h('div', { cls: 'ring' },
-        s('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#2C2A26', 'stroke-width': 1 }),
-          s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#C9A96E', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-dasharray': '0 ' + C, ref: el => { R.arc = el; R.C = C; } })),
+        s('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' },
+          s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#282723', 'stroke-width': 1.5 }),
+          s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#D4AF37', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-dasharray': '0 ' + C, ref: el => { R.arc = el; R.C = C; } })),
         h('div', { cls: 'core' },
-          h('span', { cls: 'tiny mute', style: 'letter-spacing:.2em', ref: el => R.rlabel = el }, 'CURRENT HR'),
-          h('span', { cls: 'num', style: 'font-size:72px;color:var(--gold)', ref: el => R.rbig = el }, '—'),
-          h('span', { cls: 'small ink2', ref: el => R.rsub = el }))),
-      h('div', { cls: 'row small mute', style: 'gap:18px' }, h('span', null, 'Elapsed ', h('strong', { style: 'color:var(--ink);font-weight:600', ref: el => R.el = el }, '0:00')),
-        h('span', { ref: el => R.rmin = el }), h('span', { ref: el => R.rmax = el }))),
-    h('div', { cls: 'card breath', style: 'flex-direction:row;align-items:center;gap:14px' },
+          h('span', { cls: 'tiny mute', style: 'letter-spacing:.14em;font-weight:600', ref: el => R.rlabel = el }, 'CURRENT HR'),
+          h('span', { cls: 'num', style: 'font-size:54px;color:var(--gold)', ref: el => R.rbig = el }, '—'),
+          h('span', { cls: 'tiny ink2', ref: el => R.rsub = el }))),
+      h('div', { cls: 'row small mute', style: 'gap:16px' },
+        h('span', null, 'Elapsed ', h('strong', { cls: 'mono', style: 'color:var(--ink)', ref: el => R.el = el }, '0:00')),
+        h('span', { cls: 'mono', ref: el => R.rmin = el }),
+        h('span', { cls: 'mono', ref: el => R.rmax = el }))),
+    h('div', { cls: 'card breath', style: 'flex-direction:row;align-items:center;gap:12px;padding:12px 14px' },
       h('div', { cls: 'orb' }, h('span', { ref: el => R.orb = el })),
-      h('div', { cls: 'col' }, h('span', { cls: 'tiny', style: 'letter-spacing:.2em;color:var(--breath)' }, 'RECOVERY BREATHING'),
-        h('span', { cls: 'num it', style: 'font-size:24px;color:var(--breath2)', ref: el => R.btxt = el }, 'Breathe in… 4'),
-        h('span', { cls: 'small', style: 'color:#B8B1A5' }, 'In for 4, out for 6.'))),
-    h('details', { cls: 'card', style: 'gap:0' }, h('summary', { style: 'cursor:pointer;font-size:13px', ref: el => R.dropSum = el }, 'Heart rate this rest · ', h('span', { style: 'color:var(--sage2)', ref: el => R.drop = el }, '—')),
-      h('div', { cls: 'fig', style: 'height:52px;margin-top:8px' }, s('svg', { role: 'img', 'aria-label': 'Heart rate during this rest', ref: el => R.chart = el })),
+      h('div', { cls: 'col' }, h('span', { cls: 'tiny', style: 'letter-spacing:.14em;font-weight:600;color:var(--breath)' }, 'PARASYMPATHETIC BREATH'),
+        h('span', { cls: 'num', style: 'font-size:20px;color:var(--breath2)', ref: el => R.btxt = el }, 'Breathe in… 4'),
+        h('span', { cls: 'tiny', style: 'color:var(--ink2)' }, '4s inhale · 6s exhale drops heart rate faster'))),
+    h('details', { cls: 'card', style: 'gap:0;padding:10px 14px' },
+      h('summary', { style: 'cursor:pointer;font-size:12.5px;font-weight:500', ref: el => R.dropSum = el }, 'HR Recovery Curve · ', h('span', { cls: 'mono', style: 'color:var(--sage2)', ref: el => R.drop = el }, '—')),
+      h('div', { cls: 'fig', style: 'height:48px;margin-top:8px' }, s('svg', { role: 'img', 'aria-label': 'Heart rate during this rest', ref: el => R.chart = el })),
       h('span', { cls: 'tiny mute' }, 'Dashed line = ready threshold (' + S.profile.readyHr + ' bpm)')),
     h('div', { cls: 'actionbar' },
-      nt ? h('span', { cls: 'small mute', style: 'text-align:center' }, 'Next: ' + nt.ex.name + ' · set ' + nt.setNo + ' · ' + fmtKg(nt.ex.kg) + ' kg × ' + nt.ex.targetReps) : null,
-      h('div', { cls: 'grid3b', style: 'grid-template-columns:1fr 2fr' },
-        h('button', { cls: 'btn ghost', onClick: () => { r.extra += 30; r.notified = false; updateRestUi(); } }, '+30 sec'),
-        h('button', { cls: 'btn primary', ref: el => R.go = el, onClick: startNextSet }, icon('play', { style: 'fill:currentColor;stroke:none;width:14px' }), 'Next set'))),
-    h('button', { cls: 'small', style: 'color:var(--mute);min-height:40px', onClick: () => openModal('end') }, 'End workout'));
+      nt ? h('div', { cls: 'row between small', style: 'padding:0 4px' },
+        h('span', { cls: 'mute' }, 'Up next:'),
+        h('strong', { style: 'color:var(--ink)' }, nt.ex.name + ' (Set ' + nt.setNo + ' · ' + fmtKg(nt.ex.kg) + 'kg)')) : null,
+      h('div', { cls: 'grid-act' },
+        h('button', { cls: 'btn ghost', onClick: () => { r.extra += 30; r.notified = false; updateRestUi(); } }, '+30s Rest'),
+        h('button', { cls: 'btn primary big2', ref: el => R.go = el, onClick: startNextSet }, icon('play', { style: 'fill:currentColor;stroke:none;width:14px' }), 'Start Next Set'))),
+    h('button', { cls: 'tiny mute', style: 'min-height:32px;text-align:center', onClick: () => openModal('end') }, 'Finish & Save Session')
+  );
 }
+
 function updateRestUi() {
   const a = S.active; if (!a || a.phase !== 'rest' || !R.rbig) return;
   const r = a.rest; const p = S.profile; const el = (Date.now() - r.start) / 1000; const hr = hrNow();
@@ -905,25 +1001,24 @@ function updateRestUi() {
     frac = r.hrAtEnd != null && r.hrAtEnd > p.readyHr ? (r.hrAtEnd - hr) / span : el / minT;
     frac = Math.max(Math.min(frac, 1) * (el >= minT ? 1 : 0.999), el / maxT);
     R.rlabel.textContent = ready ? 'READY' : 'CURRENT HR'; R.rbig.textContent = hr;
-    R.rsub.textContent = ready ? 'start your next set' : el < minT && hr <= p.readyHr ? 'minimum rest ' + fmtTime(minT) : 'target below ' + p.readyHr;
+    R.rsub.textContent = ready ? 'recovered · start set' : el < minT && hr <= p.readyHr ? 'min rest ' + fmtTime(minT) : 'target < ' + p.readyHr + ' bpm';
     R.rmin.textContent = 'Min ' + fmtTime(minT); R.rmax.textContent = 'Max ' + fmtTime(maxT);
     if (r.hrAtEnd != null) { R.drop.textContent = (r.hrAtEnd - hr >= 0 ? '−' : '+') + Math.abs(r.hrAtEnd - hr) + ' bpm'; R.drop.style.color = r.hrAtEnd - hr >= 0 ? 'var(--sage2)' : 'var(--mute)'; }
     if (el >= 60 && r.set && r.set.drop60 == null && r.hrAtEnd != null) { r.set.drop60 = r.hrAtEnd - hr; save(); }
   } else {
     const fixed = p.restNoHr + r.extra; ready = el >= fixed; frac = el / fixed;
-    R.rlabel.textContent = ready ? 'READY' : 'REST LEFT'; R.rbig.textContent = ready ? '0:00' : fmtTime(fixed - el);
-    R.rsub.textContent = 'no heart rate · fixed ' + fmtTime(fixed); R.rmin.textContent = ''; R.rmax.textContent = '';
+    R.rlabel.textContent = ready ? 'READY' : 'REST TIMER'; R.rbig.textContent = ready ? '0:00' : fmtTime(fixed - el);
+    R.rsub.textContent = 'no HR sensor · ' + fmtTime(fixed); R.rmin.textContent = ''; R.rmax.textContent = '';
   }
   R.el.textContent = fmtTime(el);
   R.arc.setAttribute('stroke-dasharray', (clamp(frac, 0, 1) * R.C).toFixed(1) + ' ' + R.C);
-  R.arc.setAttribute('stroke', ready ? '#A9BFA0' : '#C9A96E'); R.rbig.style.color = ready ? 'var(--sage2)' : 'var(--gold)';
-  if (ready && !r.notified) { r.notified = true; const nt = nextTarget(); notify(nt ? 'Ready for set ' + nt.setNo : 'Ready', hr != null ? 'HR ' + hr + ' bpm, you have recovered.' : 'Rest time is up.'); }
+  R.arc.setAttribute('stroke', ready ? '#8AB88E' : '#D4AF37'); R.rbig.style.color = ready ? 'var(--sage2)' : 'var(--gold)';
+  if (ready && !r.notified) { r.notified = true; const nt = nextTarget(); notify(nt ? 'Ready for Set ' + nt.setNo : 'Ready', hr != null ? 'HR ' + hr + ' bpm.' : 'Rest complete.'); }
   if (R.chart && r.samples.length > 1) polyline(R.chart, r.samples.map(x => [x[0], x[1]]), { refY: p.readyHr, extraY: [p.readyHr], pad: 3 });
-  // breathing guide: 4 s in, 6 s out
   const cyc = (el % 10); const inhale = cyc < 4;
   R.btxt.textContent = (inhale ? 'Breathe in… ' + Math.ceil(4 - cyc) : 'Breathe out… ' + Math.ceil(10 - cyc));
   const want = inhale ? 'in' : 'out';
-  if (R.orb.dataset.p !== want) { if (S.profile.voiceRest && !ready && R.orb.dataset.p) speak(inhale ? VL().bin : VL().bout); R.orb.dataset.p = want; R.orb.style.transitionDuration = inhale ? '4s' : '6s'; R.orb.style.transform = inhale ? 'scale(1.55)' : 'scale(1)'; }
+  if (R.orb.dataset.p !== want) { if (S.profile.voiceRest && !ready && R.orb.dataset.p) speak(inhale ? VL().bin : VL().bout); R.orb.dataset.p = want; R.orb.style.transitionDuration = inhale ? '4s' : '6s'; R.orb.style.transform = inhale ? 'scale(1.5)' : 'scale(1)'; }
 }
 
 function viewSummary() {
@@ -932,43 +1027,42 @@ function viewSummary() {
   const recent = S.sessions.filter(x => x.start <= se.start).slice(-6).map(x => ({ id: x.id, rec: sessionStats(x).recovery }));
   const recVals = recent.map(x => x.rec).filter(x => x != null); const mxRec = Math.max(1, ...recVals);
   const firstRec = recVals[0];
-  const zl = ['Light', 'Moderate', 'Hard', 'Max']; const zc = ['#4A463E', '#9FB8C4', '#C9A96E', '#C47A6A'];
+  const zl = ['Light', 'Moderate', 'Hard', 'Max']; const zc = ['#4A463E', '#8EB8C9', '#D4AF37', '#D97366'];
   const zr = ['<' + st.edges[0], st.edges[0] + '–' + st.edges[1], st.edges[1] + '–' + st.edges[2], '>' + st.edges[2]];
   const ztot = st.zones.reduce((a, b) => a + b, 0);
   return [
-    header('Workout complete', se.routineName, () => go('history')),
-    h('span', { cls: 'small mute', style: 'margin-top:-8px' }, fmtDate(se.start, { weekday: 'long', day: 'numeric', month: 'short' }) + ' · ' + fmtClock(se.start) + '–' + fmtClock(se.end), se.easy ? ' · recovery day' : '', se.demo ? ' · sample data' : ''),
-    h('div', { cls: 'grid3' }, [['Duration', st.minutes + ' min'], ['Volume', Math.round(st.volume).toLocaleString('en-US') + ' kg'], ['Avg HR', st.avgHr == null ? '—' : st.avgHr]].map(([l, v]) =>
-      h('div', { cls: 'card', style: 'padding:12px;gap:2px' }, h('span', { cls: 'tiny mute', style: 'letter-spacing:.14em' }, l.toUpperCase()), h('span', { cls: 'num', style: 'font-size:24px' }, v)))),
+    header('Session Summary', se.routineName, () => go('history')),
+    h('span', { cls: 'small mute', style: 'margin-top:-6px' }, fmtDate(se.start, { weekday: 'long', day: 'numeric', month: 'short' }) + ' · ' + fmtClock(se.start) + '–' + fmtClock(se.end), se.easy ? ' · recovery' : '', se.demo ? ' · sample' : ''),
+    h('div', { cls: 'grid3' }, [['Duration', st.minutes + 'm'], ['Volume', Math.round(st.volume).toLocaleString('en-US') + 'kg'], ['Avg HR', st.avgHr == null ? '—' : st.avgHr + ' bpm']].map(([l, v]) =>
+      h('div', { cls: 'card', style: 'padding:12px;gap:4px' }, h('span', { cls: 'tiny mute', style: 'letter-spacing:.1em' }, l.toUpperCase()), h('span', { cls: 'num', style: 'font-size:20px' }, v)))),
     st.prs.length ? h('div', { cls: 'card goldbg', style: 'flex-direction:row;align-items:center;gap:12px' },
-      h('div', { cls: 'orb', style: 'width:44px;height:44px;border-color:var(--gold);color:var(--gold)' }, icon('trophy')),
-      h('div', { cls: 'col' }, st.prs.map(p => [h('span', { cls: 'num it', style: 'font-size:21px;color:var(--gold2)' }, 'New PR · ' + p.name),
-        h('span', { cls: 'small', style: 'color:#D8CDB8' }, fmtKg(p.kg) + ' kg × ' + p.reps + ' · estimated 1RM ' + Math.round(p.e1) + ' kg')]))) : null,
+      h('div', { cls: 'orb', style: 'width:42px;height:42px;border-color:var(--gold);color:var(--gold)' }, icon('trophy')),
+      h('div', { cls: 'col' }, st.prs.map(p => [h('span', { style: 'font-size:15px;font-weight:600;color:var(--gold2)' }, 'New PR · ' + p.name),
+        h('span', { cls: 'small', style: 'color:#E6D9B8' }, fmtKg(p.kg) + ' kg × ' + p.reps + ' · Est. 1RM ' + Math.round(p.e1) + ' kg')]))) : null,
     h('div', { cls: 'card' },
-      h('div', { cls: 'row between base' }, h('span', { style: 'font-weight:500' }, 'HR recovery score'), h('span', { cls: 'small mute' }, 'drop within 60 sec')),
-      st.recovery == null ? h('span', { cls: 'small mute' }, 'Connect a heart rate sensor and rest at least 60 seconds between sets to get this score.')
-        : h('div', { cls: 'row base wrap' }, h('span', { cls: 'num', style: 'font-size:44px;color:var(--sage2)' }, '−' + st.recovery),
-          h('span', { cls: 'small ink2' }, 'bpm' + (recVals.length > 1 ? ' · ' + (st.recovery >= firstRec ? 'up' : 'down') + ' from −' + firstRec + ' ' + (recent.length - 1) + ' sessions ago' : ''))),
-      recVals.length > 1 ? h('div', { cls: 'bars' }, recent.map((x, i) => h('div', { cls: i === recent.length - 1 ? 'last' : null, style: 'height:' + (x.rec == null ? 3 : Math.max(6, x.rec / mxRec * 72)) + 'px', title: x.rec == null ? 'no data' : '−' + x.rec + ' bpm' }))) : null),
-    ztot > 0 ? h('div', { cls: 'card' }, h('span', { style: 'font-weight:500' }, 'Time in HR zones'),
+      h('div', { cls: 'row between base' }, h('span', { style: 'font-weight:600' }, '60s HR Recovery'), h('span', { cls: 'small mute' }, 'post-set drop')),
+      st.recovery == null ? h('span', { cls: 'small mute' }, 'Connect an HR sensor and rest ≥ 60s between sets to track recovery velocity.')
+        : h('div', { cls: 'row base wrap' }, h('span', { cls: 'num', style: 'font-size:36px;color:var(--sage2)' }, '−' + st.recovery),
+          h('span', { cls: 'small ink2' }, 'bpm' + (recVals.length > 1 ? ' · ' + (st.recovery >= firstRec ? 'up' : 'down') + ' from −' + firstRec + ' earlier' : ''))),
+      recVals.length > 1 ? h('div', { cls: 'bars' }, recent.map((x, i) => h('div', { cls: i === recent.length - 1 ? 'last' : null, style: 'height:' + (x.rec == null ? 3 : Math.max(6, x.rec / mxRec * 70)) + 'px' }))) : null),
+    ztot > 0 ? h('div', { cls: 'card' }, h('span', { style: 'font-weight:600' }, 'Heart Rate Zones'),
       h('div', { cls: 'zone' }, st.zones.map((z, i) => z > 0 ? h('div', { style: 'flex:' + z + ';background:' + zc[i] }) : null)),
-      h('div', { cls: 'grid2 small ink2', style: 'gap:6px 12px' }, zl.map((l, i) => h('span', null, h('span', { style: 'display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:6px;background:' + zc[i] }), l + ' ' + zr[i] + ' · ' + Math.round(st.zones[i] / 60) + ' min')))) : null,
-    h('div', { cls: 'card' }, h('span', { style: 'font-weight:500' }, 'Sets'),
-      h('div', { cls: 'list' }, se.exercises.filter(e => e.sets.length).map(e => h('div', null, h('span', null, e.name), h('span', { cls: 'mute', style: 'text-align:right' }, e.sets.map(x => fmtKg(x.kg) + '×' + x.reps).join('  ')))))),
-    h('p', { cls: 'tiny mute', style: 'text-align:center;margin:0' }, 'Heart rate figures are training guidance only, not a medical device.'),
-    h('button', { cls: 'btn primary', onClick: () => go('home') }, 'Back to home')
+      h('div', { cls: 'grid2 small ink2', style: 'gap:6px 12px' }, zl.map((l, i) => h('span', null, h('span', { style: 'display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:6px;background:' + zc[i] }), l + ' ' + zr[i] + ' · ' + Math.round(st.zones[i] / 60) + 'm')))) : null,
+    h('div', { cls: 'card' }, h('span', { style: 'font-weight:600' }, 'Logged Sets'),
+      h('div', { cls: 'list' }, se.exercises.filter(e => e.sets.length).map(e => h('div', null, h('span', null, e.name), h('span', { cls: 'mono small mute', style: 'text-align:right' }, e.sets.map(x => fmtKg(x.kg) + '×' + x.reps).join('  ')))))),
+    h('button', { cls: 'btn primary', onClick: () => go('home') }, 'Done')
   ];
 }
 
 function viewHistory() {
   const list = S.sessions.slice().reverse();
   return [
-    header('History', 'Your workouts'),
-    list.length ? null : h('div', { cls: 'card' }, h('span', { style: 'font-weight:500' }, 'No workouts yet'),
-      h('span', { cls: 'small ink2' }, 'Finish your first session and it will appear here. Want to look around first? Load 12 weeks of sample workouts.'),
-      h('button', { cls: 'btn ghost small', onClick: loadDemo }, 'Load sample data')),
+    header('History', 'Past Sessions'),
+    list.length ? null : h('div', { cls: 'card' }, h('span', { style: 'font-weight:600' }, 'No sessions logged yet'),
+      h('span', { cls: 'small ink2' }, 'Complete your first workout to see logs here, or load sample data to preview analytics.'),
+      h('button', { cls: 'btn ghost small', onClick: loadDemo }, 'Load Sample Data')),
     list.map(se => { const st = sessionStats(se); return h('button', { cls: 'card', style: 'flex-direction:row;align-items:center;text-align:left', onClick: () => go('summary', se.id) },
-      h('div', { cls: 'col grow' }, h('span', { style: 'font-weight:500' }, se.routineName), h('span', { cls: 'small mute' }, fmtDate(se.start) + ' · ' + st.minutes + ' min · ' + Math.round(st.volume).toLocaleString('en-US') + ' kg' + (se.demo ? ' · sample' : ''))),
+      h('div', { cls: 'col grow' }, h('span', { style: 'font-weight:600' }, se.routineName), h('span', { cls: 'small mute' }, fmtDate(se.start) + ' · ' + st.minutes + ' min · ' + Math.round(st.volume).toLocaleString('en-US') + ' kg' + (se.demo ? ' · sample' : ''))),
       st.prs.length ? h('span', { cls: 'pill' }, st.prs.length + ' PR') : null, icon('chev', { style: 'color:var(--mute)' })); })
   ];
 }
@@ -989,43 +1083,41 @@ function viewStats() {
   const L = statsState.lift && lifts[statsState.lift];
   const cur = L ? L.pts[L.pts.length - 1][1] : 0, first = L ? L.pts[0][1] : 0;
   const main = ['Squat', 'Deadlift', 'Bench Press', 'Overhead Press'].filter(n => lifts[n]).concat(names.filter(n => !['Squat', 'Deadlift', 'Bench Press', 'Overhead Press'].includes(n)));
-  // weekly volume, last 8 weeks
   const wk = []; const now = Date.now();
   for (let i = 7; i >= 0; i--) { const a0 = now - (i + 1) * 7 * 864e5, a1 = now - i * 7 * 864e5; wk.push(S.sessions.filter(x => x.start >= a0 && x.start < a1).reduce((t, x) => t + sessionStats(x).volume, 0)); }
   const wmx = Math.max(1, ...wk);
-  // HR insight: sleep vs recovery
   const withSleep = sess.map(se => ({ c: S.checkins[dayKey(se.start)], rec: sessionStats(se).recovery })).filter(x => x.c && x.rec != null);
   const good = withSleep.filter(x => x.c.sleep === 'good').map(x => x.rec), other = withSleep.filter(x => x.c.sleep !== 'good').map(x => x.rec);
   const avg = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
-  let insight = 'Do the morning check-in and train with a heart rate sensor. After a few weeks, Tempo shows how sleep changes your recovery between sets.';
-  if (good.length >= 3 && other.length >= 3) { const d = Math.round(avg(good) - avg(other)); insight = d > 0 ? 'After good sleep your HR drops ' + d + ' bpm more in the first minute of rest than on other days.' : 'Your recovery between sets is about the same whatever your sleep (' + Math.abs(d) + ' bpm difference).'; }
-  const fmtNote = { pdf: 'Report with charts, PRs and lifts. Save as PDF from the print dialog.', csv: 'Every set: date, workout, exercise, kg, reps, est. 1RM, HR. Opens in Excel or Google Sheets.', json: 'Full backup of all workouts and settings. Restore it on a new phone from Profile.' };
+  let insight = 'Log morning check-ins with an HR sensor to see how sleep affects your inter-set heart rate recovery.';
+  if (good.length >= 3 && other.length >= 3) { const d = Math.round(avg(good) - avg(other)); insight = d > 0 ? 'Good sleep improves your 60s HR recovery by +' + d + ' bpm between sets.' : 'Your inter-set HR recovery remains consistent regardless of sleep (' + Math.abs(d) + ' bpm variance).'; }
+  const fmtNote = { pdf: 'Printable strength report with PRs and 1RM progression.', csv: 'Raw set-by-set data for Excel or Google Sheets.', json: 'Full device backup file.' };
   return [
-    header('Progress', 'Strength statistics'),
-    h('div', { cls: 'seg', role: 'group', 'aria-label': 'Period' }, [['4w', '4 weeks'], ['12w', '12 weeks'], ['all', 'All time']].map(([k, l]) =>
+    header('Progress', 'Strength Analytics'),
+    h('div', { cls: 'seg', role: 'group', 'aria-label': 'Period' }, [['4w', '4 Weeks'], ['12w', '12 Weeks'], ['all', 'All Time']].map(([k, l]) =>
       h('button', { 'aria-pressed': statsState.period === k ? 'true' : 'false', onClick: () => { statsState.period = k; render(); } }, l))),
-    !names.length ? h('div', { cls: 'card' }, h('span', { style: 'font-weight:500' }, 'No lifts in this period'), h('span', { cls: 'small ink2' }, 'Log a workout, or load sample data to see how this screen works.'),
-      S.sessions.length ? null : h('button', { cls: 'btn ghost small', onClick: loadDemo }, 'Load sample data')) : [
+    !names.length ? h('div', { cls: 'card' }, h('span', { style: 'font-weight:600' }, 'No data in this period'), h('span', { cls: 'small ink2' }, 'Log a workout or load sample data to inspect charts.'),
+      S.sessions.length ? null : h('button', { cls: 'btn ghost small', onClick: loadDemo }, 'Load Sample Data')) : [
       h('div', { cls: 'card' },
-        h('label', { cls: 'field' }, 'Lift', h('select', { onChange: e => { statsState.lift = e.target.value; render(); } }, names.map(n => h('option', { value: n, selected: n === statsState.lift || null }, n)))),
-        h('div', { cls: 'row between base' }, h('span', { style: 'font-weight:500' }, 'Estimated 1RM'), h('span', { cls: 'small', style: 'color:' + (cur >= first ? 'var(--sage2)' : 'var(--red)') }, (cur >= first ? '+' : '−') + fmtKg(Math.abs(round1(cur - first))) + ' kg')),
-        h('div', { cls: 'row base', style: 'gap:6px' }, h('span', { cls: 'num', style: 'font-size:40px;color:var(--gold)' }, fmtKg(round1(cur))), h('span', { cls: 'small mute' }, 'kg · from ' + fmtKg(round1(first)) + ' kg')),
+        h('label', { cls: 'field' }, 'Select Exercise', h('select', { onChange: e => { statsState.lift = e.target.value; render(); } }, names.map(n => h('option', { value: n, selected: n === statsState.lift || null }, n)))),
+        h('div', { cls: 'row between base' }, h('span', { style: 'font-weight:600' }, 'Estimated 1RM'), h('span', { cls: 'mono small', style: 'color:' + (cur >= first ? 'var(--sage2)' : 'var(--red)') }, (cur >= first ? '+' : '−') + fmtKg(Math.abs(round1(cur - first))) + ' kg')),
+        h('div', { cls: 'row base', style: 'gap:6px' }, h('span', { cls: 'num', style: 'font-size:34px;color:var(--gold)' }, fmtKg(round1(cur))), h('span', { cls: 'small mute' }, 'kg · start ' + fmtKg(round1(first)) + ' kg')),
         h('div', { cls: 'fig' }, s('svg', { role: 'img', 'aria-label': 'Estimated 1RM over time for ' + statsState.lift, ref: el => { R.liftChart = el; R.liftPts = L.pts; } })),
-        h('button', { cls: 'btn ghost small', onClick: () => go('lift', statsState.lift) }, 'Load history for ' + statsState.lift)),
-      h('div', { cls: 'card', style: 'padding:6px 16px 12px' }, h('span', { cls: 'tiny mute', style: 'padding-top:8px' }, 'Tap a lift to see its full load history'), h('table', null, h('thead', null, h('tr', null, h('th', null, 'LIFT'), h('th', { cls: 'r' }, 'EST. 1RM'), h('th', { cls: 'r' }, 'CHANGE'))),
+        h('button', { cls: 'btn ghost small', onClick: () => go('lift', statsState.lift) }, 'Full Lift History')),
+      h('div', { cls: 'card', style: 'padding:8px 14px 12px' }, h('span', { cls: 'tiny mute', style: 'padding-top:4px' }, 'Tap any lift for full session breakdown'), h('table', null, h('thead', null, h('tr', null, h('th', null, 'EXERCISE'), h('th', { cls: 'r' }, 'EST. 1RM'), h('th', { cls: 'r' }, 'DELTA'))),
         h('tbody', null, main.map(n => { const p = lifts[n].pts; const c = p[p.length - 1][1] - p[0][1];
-          return h('tr', null, h('td', null, h('button', { style: 'min-height:32px;text-align:left;color:var(--ink);text-decoration:underline;text-decoration-color:#4A463E;text-underline-offset:4px', onClick: () => go('lift', n) }, n)), h('td', { cls: 'r' }, fmtKg(Math.round(p[p.length - 1][1])) + ' kg'), h('td', { cls: 'r', style: 'color:' + (c >= 0 ? 'var(--sage2)' : 'var(--red)') }, (c >= 0 ? '+' : '−') + fmtKg(Math.abs(Math.round(c))))); })))),
-      h('div', { cls: 'card' }, h('div', { cls: 'row between base' }, h('span', { style: 'font-weight:500' }, 'Weekly volume'), h('span', { cls: 'small mute' }, 'last 8 weeks')),
-        h('div', { cls: 'bars' }, wk.map((v, i) => h('div', { cls: i === 7 ? 'last' : null, style: 'height:' + Math.max(3, v / wmx * 72) + 'px', title: Math.round(v).toLocaleString('en-US') + ' kg' }))),
-        h('span', { cls: 'tiny mute' }, 'This week ' + Math.round(wk[7]).toLocaleString('en-US') + ' kg'))],
-    h('div', { cls: 'card breath', style: 'gap:4px' }, h('span', { cls: 'tiny', style: 'letter-spacing:.2em;color:var(--breath)' }, 'HEART RATE INSIGHT'), h('span', { cls: 'small ink2' }, insight)),
-    h('div', { cls: 'card gold' }, h('span', { style: 'font-weight:500' }, 'Export my statistics'),
-      h('div', { cls: 'seg', role: 'group', 'aria-label': 'Export format' }, [['pdf', 'PDF report'], ['csv', 'CSV'], ['json', 'Backup']].map(([k, l]) =>
+          return h('tr', null, h('td', null, h('button', { style: 'min-height:30px;text-align:left;font-weight:500;color:var(--ink)', onClick: () => go('lift', n) }, n)), h('td', { cls: 'r mono' }, fmtKg(Math.round(p[p.length - 1][1])) + ' kg'), h('td', { cls: 'r mono', style: 'color:' + (c >= 0 ? 'var(--sage2)' : 'var(--red)') }, (c >= 0 ? '+' : '−') + fmtKg(Math.abs(Math.round(c))))); })))),
+      h('div', { cls: 'card' }, h('div', { cls: 'row between base' }, h('span', { style: 'font-weight:600' }, 'Weekly Volume'), h('span', { cls: 'small mute' }, '8 weeks')),
+        h('div', { cls: 'bars' }, wk.map((v, i) => h('div', { cls: i === 7 ? 'last' : null, style: 'height:' + Math.max(3, v / wmx * 70) + 'px' }))),
+        h('span', { cls: 'tiny mute' }, 'Current week: ' + Math.round(wk[7]).toLocaleString('en-US') + ' kg'))],
+    h('div', { cls: 'card breath', style: 'gap:4px' }, h('span', { cls: 'eyebrow', style: 'color:var(--breath)' }, 'Recovery Correlation'), h('span', { cls: 'small ink2' }, insight)),
+    h('div', { cls: 'card gold' }, h('span', { style: 'font-weight:600' }, 'Export Data'),
+      h('div', { cls: 'seg', role: 'group', 'aria-label': 'Export format' }, [['pdf', 'PDF Report'], ['csv', 'CSV'], ['json', 'Backup']].map(([k, l]) =>
         h('button', { 'aria-pressed': statsState.fmt === k ? 'true' : 'false', onClick: () => { statsState.fmt = k; render(); } }, l))),
       h('span', { cls: 'small mute' }, fmtNote[statsState.fmt]),
       h('div', { cls: 'grid2' },
-        h('button', { cls: 'btn primary', disabled: !S.sessions.length || null, onClick: () => doExport(statsState.fmt) }, icon('down'), 'Export'),
-        h('button', { cls: 'btn ghost', disabled: !S.sessions.length || statsState.fmt === 'pdf' || null, onClick: () => copyExport(statsState.fmt) }, icon('copy'), 'Copy')))
+        h('button', { cls: 'btn primary small', disabled: !S.sessions.length || null, onClick: () => doExport(statsState.fmt) }, icon('down'), 'Export'),
+        h('button', { cls: 'btn ghost small', disabled: !S.sessions.length || statsState.fmt === 'pdf' || null, onClick: () => copyExport(statsState.fmt) }, icon('copy'), 'Copy')))
   ];
 }
 
@@ -1042,25 +1134,24 @@ function liftHistory(name) {
   return out;
 }
 const setsText = sets => {
-  // "60 × 8, 8, 7 · 62.5 × 6": group consecutive sets at the same weight
   const g = [];
   for (const x of sets) { const l = g[g.length - 1]; if (l && l.kg === x.kg) l.reps.push(x.reps); else g.push({ kg: x.kg, reps: [x.reps] }); }
-  return g.map(x => fmtKg(x.kg) + ' kg × ' + x.reps.join(', ')).join(' · ');
+  return g.map(x => fmtKg(x.kg) + 'kg × ' + x.reps.join(', ')).join(' · ');
 };
 function lastLine(name) {
   const hist = liftHistory(name); const last = hist[hist.length - 1];
-  return h('button', { cls: 'row small', style: 'min-height:36px;text-align:left;gap:6px;color:var(--mute)', onClick: () => { T.stop(); go('lift', name); } },
-    h('span', { cls: 'grow' }, last ? 'Last time (' + fmtDate(last.start, { day: 'numeric', month: 'short' }) + '): ' + setsText(last.sets) : 'First time logging this lift'),
-    last ? h('span', { style: 'color:var(--gold);white-space:nowrap' }, 'History ›') : null);
+  return h('button', { cls: 'row small', style: 'min-height:28px;text-align:left;gap:6px;color:var(--mute)', onClick: () => { T.stop(); go('lift', name); } },
+    h('span', { cls: 'grow' }, last ? 'Previous (' + fmtDate(last.start, { day: 'numeric', month: 'short' }) + '): ' + setsText(last.sets) : 'First time logging this lift'),
+    last ? h('span', { style: 'color:var(--gold);font-weight:600;white-space:nowrap' }, 'History ›') : null);
 }
 let liftState = { metric: 'top', all: false };
 function viewLift() {
   const name = S.param; const hist = liftHistory(name);
   const back = () => go(S.active ? 'workout' : 'stats');
-  if (!hist.length) return [header('Load history', name, back), h('div', { cls: 'card' }, h('span', { cls: 'small ink2' }, 'No sets logged for this lift yet.'))];
+  if (!hist.length) return [header('Lift History', name, back), h('div', { cls: 'card' }, h('span', { cls: 'small ink2' }, 'No sets logged yet.'))];
   const since = Date.now() - PERIODS[statsState.period] * 864e5;
   const inP = hist.filter(r => r.start >= since); const series = inP.length ? inP : hist.slice(-1);
-  const M = { top: ['Top weight', r => r.top.kg], e1: ['Estimated 1RM', r => r.e1], vol: ['Volume', r => r.vol] }[liftState.metric];
+  const M = { top: ['Top Weight', r => r.top.kg], e1: ['Estimated 1RM', r => r.e1], vol: ['Volume', r => r.vol] }[liftState.metric];
   const pts = series.map(r => [r.start, M[1](r)]);
   const cur = pts[pts.length - 1][1], first = pts[0][1], diff = cur - first;
   const heaviest = hist.reduce((b, r) => r.top.kg > b.top.kg ? r : b, hist[0]);
@@ -1068,30 +1159,30 @@ function viewLift() {
   const totalSets = hist.reduce((t, r) => t + r.sets.length, 0);
   const rows = hist.slice().reverse(); const shown = liftState.all ? rows : rows.slice(0, 15);
   return [
-    header('Load history', name, back),
-    h('div', { cls: 'seg', role: 'group', 'aria-label': 'Period' }, [['4w', '4 weeks'], ['12w', '12 weeks'], ['all', 'All time']].map(([k, l]) =>
+    header('Lift History', name, back),
+    h('div', { cls: 'seg', role: 'group', 'aria-label': 'Period' }, [['4w', '4 Weeks'], ['12w', '12 Weeks'], ['all', 'All Time']].map(([k, l]) =>
       h('button', { 'aria-pressed': statsState.period === k ? 'true' : 'false', onClick: () => { statsState.period = k; render(); } }, l))),
     h('div', { cls: 'card' },
-      h('div', { cls: 'seg', role: 'group', 'aria-label': 'Measure' }, [['top', 'Top weight'], ['e1', 'Est. 1RM'], ['vol', 'Volume']].map(([k, l]) =>
+      h('div', { cls: 'seg', role: 'group', 'aria-label': 'Measure' }, [['top', 'Top Weight'], ['e1', 'Est. 1RM'], ['vol', 'Volume']].map(([k, l]) =>
         h('button', { 'aria-pressed': liftState.metric === k ? 'true' : 'false', onClick: () => { liftState.metric = k; render(); } }, l))),
-      h('div', { cls: 'row between base' }, h('span', { style: 'font-weight:500' }, M[0] + (liftState.metric === 'vol' ? ' per session' : '')),
-        h('span', { cls: 'small', style: 'color:' + (diff >= 0 ? 'var(--sage2)' : 'var(--red)') }, (diff >= 0 ? '+' : '−') + fmtKg(Math.abs(Math.round(diff * 10) / 10)) + ' kg')),
-      h('div', { cls: 'row base', style: 'gap:6px' }, h('span', { cls: 'num', style: 'font-size:40px;color:var(--gold)' }, liftState.metric === 'vol' ? Math.round(cur).toLocaleString('en-US') : fmtKg(Math.round(cur * 10) / 10)),
-        h('span', { cls: 'small mute' }, 'kg · from ' + fmtKg(Math.round(first * 10) / 10) + ' kg in ' + series.length + ' session' + (series.length > 1 ? 's' : ''))),
+      h('div', { cls: 'row between base' }, h('span', { style: 'font-weight:600' }, M[0]),
+        h('span', { cls: 'mono small', style: 'color:' + (diff >= 0 ? 'var(--sage2)' : 'var(--red)') }, (diff >= 0 ? '+' : '−') + fmtKg(Math.abs(Math.round(diff * 10) / 10)) + ' kg')),
+      h('div', { cls: 'row base', style: 'gap:6px' }, h('span', { cls: 'num', style: 'font-size:34px;color:var(--gold)' }, liftState.metric === 'vol' ? Math.round(cur).toLocaleString('en-US') : fmtKg(Math.round(cur * 10) / 10)),
+        h('span', { cls: 'small mute' }, 'kg · ' + series.length + ' session' + (series.length > 1 ? 's' : ''))),
       h('div', { cls: 'fig' }, s('svg', { role: 'img', 'aria-label': M[0] + ' over time for ' + name, ref: el => { R.liftChart = el; R.liftPts = pts; } }))),
     h('div', { cls: 'grid3' },
-      [['Heaviest', fmtKg(heaviest.top.kg) + ' kg', '× ' + heaviest.top.reps + ' · ' + fmtDate(heaviest.start, { day: 'numeric', month: 'short' })],
-       ['Best 1RM', Math.round(bestE.e1) + ' kg', 'est. · ' + fmtDate(bestE.start, { day: 'numeric', month: 'short' })],
-       ['Logged', String(totalSets), 'sets in ' + hist.length + ' sessions']].map(([l, v, sub]) =>
-        h('div', { cls: 'card', style: 'padding:12px;gap:2px' }, h('span', { cls: 'tiny mute', style: 'letter-spacing:.14em' }, l.toUpperCase()), h('span', { cls: 'num', style: 'font-size:22px' }, v), h('span', { cls: 'tiny mute' }, sub)))),
+      [['Heaviest', fmtKg(heaviest.top.kg) + 'kg', '× ' + heaviest.top.reps],
+       ['Best 1RM', Math.round(bestE.e1) + 'kg', 'estimated'],
+       ['Total Sets', String(totalSets), hist.length + ' sessions']].map(([l, v, sub]) =>
+        h('div', { cls: 'card', style: 'padding:10px;gap:2px' }, h('span', { cls: 'tiny mute' }, l.toUpperCase()), h('span', { cls: 'num', style: 'font-size:19px' }, v), h('span', { cls: 'tiny mute' }, sub)))),
     h('div', { cls: 'card', style: 'gap:0;padding-bottom:6px' },
-      h('div', { cls: 'row between', style: 'padding-bottom:6px' }, h('span', { style: 'font-weight:500' }, 'Every session'), h('span', { cls: 'tiny mute' }, 'newest first')),
+      h('div', { cls: 'row between', style: 'padding-bottom:6px' }, h('span', { style: 'font-weight:600' }, 'Session Log'), h('span', { cls: 'tiny mute' }, 'newest first')),
       shown.map(r => h('div', { style: 'display:flex;flex-direction:column;gap:2px;padding:10px 0;border-top:1px solid var(--line2)' },
-        h('div', { cls: 'row between' }, h('span', { cls: 'small', style: 'font-weight:500' }, fmtDate(r.start, { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' })),
+        h('div', { cls: 'row between' }, h('span', { cls: 'small', style: 'font-weight:600' }, fmtDate(r.start, { weekday: 'short', day: 'numeric', month: 'short' })),
           h('span', { cls: 'row', style: 'gap:6px' }, r.prTop ? h('span', { cls: 'pill' }, 'Heaviest') : r.prE1 ? h('span', { cls: 'pill sage' }, '1RM PR') : null,
-            h('span', { cls: 'small mute' }, 'top ' + fmtKg(r.top.kg) + ' kg'))),
-        h('span', { cls: 'ink2', style: 'font-size:14px' }, setsText(r.sets)),
-        h('span', { cls: 'tiny mute' }, r.routine + ' · ' + r.sets.length + ' sets · ' + Math.round(r.vol).toLocaleString('en-US') + ' kg volume' + (r.demo ? ' · sample' : '')))),
+            h('span', { cls: 'mono small mute' }, 'top ' + fmtKg(r.top.kg) + 'kg'))),
+        h('span', { cls: 'mono ink2', style: 'font-size:13.5px' }, setsText(r.sets)),
+        h('span', { cls: 'tiny mute' }, r.routine + ' · ' + Math.round(r.vol).toLocaleString('en-US') + ' kg vol'))),
       rows.length > shown.length ? h('button', { cls: 'btn ghost small', style: 'margin-top:8px', onClick: () => { liftState.all = true; render(); } }, 'Show all ' + rows.length + ' sessions') : null)
   ];
 }
@@ -1100,28 +1191,21 @@ function viewDevices() {
   const st = { on: 'Connected', connecting: 'Connecting…', reconnecting: 'Reconnecting…', lost: 'Connection lost', off: 'Not connected' }[HR.status];
   const b = hrNow();
   return [
-    header('Devices', 'Heart rate', () => go(S.active ? 'workout' : 'home')),
+    header('Sensors', 'Heart Rate', () => go(S.active ? 'workout' : 'home')),
     h('div', { cls: 'card gold' },
       h('div', { cls: 'row between', style: 'align-items:flex-start' },
-        h('div', { cls: 'col' }, h('span', { cls: 'tiny', style: 'letter-spacing:.2em;color:var(--gold)' }, 'LIVE HEART RATE'),
-          h('span', { style: 'font-size:16px;font-weight:500' }, HR.source ? HR.name : 'Garmin watch or HR strap'), h('span', { cls: 'small mute' }, HR.source === 'sim' ? 'Demo mode · simulated values' : st)),
-        h('span', { cls: 'row base', style: 'gap:4px' }, h('span', { cls: 'num', style: 'font-size:40px;color:var(--gold)', 'data-hr': '' }, b == null ? '—' : b), h('span', { cls: 'tiny mute' }, 'BPM'))),
+        h('div', { cls: 'col' }, h('span', { cls: 'eyebrow', style: 'color:var(--gold)' }, 'Bluetooth Live HR'),
+          h('span', { style: 'font-size:16px;font-weight:600' }, HR.source ? HR.name : 'Garmin Watch or BLE Strap'), h('span', { cls: 'small mute' }, HR.source === 'sim' ? 'Simulated stream active' : st)),
+        h('span', { cls: 'row base', style: 'gap:4px' }, h('span', { cls: 'num', style: 'font-size:36px;color:var(--gold)', 'data-hr': '' }, b == null ? '—' : b), h('span', { cls: 'tiny mute' }, 'BPM'))),
       HR.err ? h('span', { cls: 'small', style: 'color:var(--warn)' }, HR.err) : null,
-      HR.source === 'ble' ? h('button', { cls: 'btn ghost small', onClick: disconnectBle }, 'Disconnect')
-        : h('button', { cls: 'btn primary', disabled: HR.status === 'connecting' || null, onClick: connectBle }, icon('bt'), 'Connect Garmin / HR sensor'),
-      h('div', { cls: 'col', style: 'gap:6px;border-top:1px solid var(--line);padding-top:12px' },
-        h('span', { cls: 'small', style: 'font-weight:500' }, 'On your Garmin watch'),
-        h('span', { cls: 'small ink2' }, 'Hold UP (or MENU) › Health & Wellness or Sensors › Wrist Heart Rate › Broadcast Heart Rate, then press START. Tip: in activity settings you can turn on broadcasting automatically when an activity starts.'),
-        h('span', { cls: 'tiny mute' }, 'Menu names differ slightly by model. Broadcasting uses more watch battery. Polar, Wahoo, Coospo and other Bluetooth HR straps work too.'))),
+      HR.source === 'ble' ? h('button', { cls: 'btn ghost small', onClick: disconnectBle }, 'Disconnect Sensor')
+        : h('button', { cls: 'btn primary', disabled: HR.status === 'connecting' || null, onClick: connectBle }, icon('bt'), 'Pair Garmin / BLE Sensor'),
+      h('div', { cls: 'col', style: 'gap:4px;border-top:1px solid var(--line);padding-top:10px' },
+        h('span', { cls: 'small', style: 'font-weight:600' }, 'Garmin Setup'),
+        h('span', { cls: 'small ink2' }, 'Hold UP/MENU › Health & Wellness or Sensors › Wrist Heart Rate › Broadcast Heart Rate › START. Compatible with Polar, Wahoo & Coospo straps.'))),
     h('div', { cls: 'card' },
-      h('div', { cls: 'row between' }, h('div', { cls: 'col' }, h('span', { style: 'font-weight:500' }, 'Demo mode'), h('span', { cls: 'small mute' }, 'Simulated heart rate to try the app without a sensor')),
-        h('button', { cls: 'switch', role: 'switch', 'aria-checked': HR.source === 'sim' ? 'true' : 'false', 'aria-label': 'Demo mode', onClick: () => HR.source === 'sim' ? (stopSim(), render()) : startSim() }, h('span')))),
-    h('div', { cls: 'card sage' },
-      h('span', { cls: 'tiny', style: 'letter-spacing:.2em;color:var(--sage)' }, 'GARMIN CONNECT SYNC'),
-      h('span', { style: 'font-weight:500' }, 'Sleep, HRV and Body Battery'),
-      h('span', { cls: 'small ink2' }, 'Garmin has paused new access to its Connect API, so cloud sync is not available yet. Until then, the 1-minute morning check-in uses your watch’s resting heart rate (live) plus how you slept.'),
-      h('button', { cls: 'btn ghost small', onClick: () => openModal('checkin') }, 'Morning check-in')),
-    bleSupported() ? null : h('p', { cls: 'tiny mute' }, 'This view cannot use Bluetooth. Install the app from its HTTPS address in Chrome on Android to connect a real device.')
+      h('div', { cls: 'row between' }, h('div', { cls: 'col' }, h('span', { style: 'font-weight:600' }, 'Demo Heart Rate'), h('span', { cls: 'small mute' }, 'Simulate live heart rate during sets and rest')),
+        h('button', { cls: 'switch', role: 'switch', 'aria-checked': HR.source === 'sim' ? 'true' : 'false', 'aria-label': 'Demo mode', onClick: () => HR.source === 'sim' ? (stopSim(), render()) : startSim() }, h('span'))))
   ];
 }
 
@@ -1129,38 +1213,35 @@ function viewProfile() {
   const p = S.profile;
   const field = (label, key, min, max, step, unit) => h('label', { cls: 'field' }, label + (unit ? ' (' + unit + ')' : ''),
     h('input', { type: 'number', inputmode: 'numeric', min, max, step: step || 1, value: p[key], onChange: e => { p[key] = num(e.target.value, min, max, p[key]); if (key === 'age') p.maxHr = 220 - p.age; save(); render(); } }));
-  const sw = (label, sub, val, fn) => h('div', { cls: 'row between' }, h('div', { cls: 'col' }, h('span', { style: 'font-weight:500' }, label), h('span', { cls: 'small mute' }, sub)),
+  const sw = (label, sub, val, fn) => h('div', { cls: 'row between' }, h('div', { cls: 'col' }, h('span', { style: 'font-weight:600' }, label), h('span', { cls: 'small mute' }, sub)),
     h('button', { cls: 'switch', role: 'switch', 'aria-checked': val ? 'true' : 'false', 'aria-label': label, onClick: fn }, h('span')));
   return [
-    header('Profile', 'Settings'),
+    header('Settings', 'Preferences'),
     h('div', { cls: 'card' }, h('label', { cls: 'field' }, 'Name', h('input', { type: 'text', maxlength: 40, value: p.name, autocomplete: 'given-name', onChange: e => { p.name = str(e.target.value.trim(), 40); save(); } })),
       h('div', { cls: 'grid2' }, field('Age', 'age', 10, 100), field('Max HR', 'maxHr', 120, 230, 1, 'bpm'))),
-    h('div', { cls: 'card' }, h('span', { style: 'font-weight:500' }, 'Heart-rate-based rest'),
-      h('div', { cls: 'grid2' }, field('Ready below', 'readyHr', 80, 170, 1, 'bpm'), field('Rest without HR', 'restNoHr', 15, 600, 5, 'sec'), field('Minimum rest', 'restMin', 15, 600, 5, 'sec'), field('Maximum rest', 'restMax', 30, 900, 5, 'sec'))),
+    h('div', { cls: 'card' }, h('span', { style: 'font-weight:600' }, 'Rest Thresholds'),
+      h('div', { cls: 'grid2' }, field('Ready below', 'readyHr', 80, 170, 1, 'bpm'), field('Default rest (no HR)', 'restNoHr', 15, 600, 5, 'sec'), field('Min rest', 'restMin', 15, 600, 5, 'sec'), field('Max rest', 'restMax', 30, 900, 5, 'sec'))),
     h('div', { cls: 'card', style: 'gap:14px' },
-      sw('Hypertension mode', 'Always rhythmic breathing, no breath holding', p.hypertension, () => { p.hypertension = !p.hypertension; save(); render(); }),
-      h('div', { cls: 'col', style: 'gap:6px' }, h('span', { style: 'font-weight:500' }, 'Voice coach'), h('span', { cls: 'small mute' }, 'Speaks breathing cues, reps and rest alerts. Uses your phone’s built-in voice.'),
+      sw('Hypertension Mode', 'Enforce rhythmic breathing, disable breath-holds', p.hypertension, () => { p.hypertension = !p.hypertension; save(); render(); }),
+      h('div', { cls: 'col', style: 'gap:6px' }, h('span', { style: 'font-weight:600' }, 'Voice Coach'),
         h('div', { cls: 'seg', role: 'group', 'aria-label': 'Voice coach' }, [['en', 'English'], ['id', 'Indonesia'], ['off', 'Off']].map(([k, l]) =>
-          h('button', { 'aria-pressed': p.voice === k ? 'true' : 'false', onClick: () => { p.voice = k; save(); render(); if (k !== 'off') speak(VL().test); } }, l))),
-        'speechSynthesis' in window ? null : h('span', { cls: 'tiny', style: 'color:var(--warn)' }, 'This browser has no text-to-speech. Use Chrome on Android.')),
-      h('div', { cls: 'col', style: 'gap:6px' }, h('span', { style: 'font-weight:500' }, 'Lifting tempo'), h('span', { cls: 'small mute' }, 'Seconds to lower · pause · press · pause at the top. A 3-second countdown comes first so you can unrack.'),
+          h('button', { 'aria-pressed': p.voice === k ? 'true' : 'false', onClick: () => { p.voice = k; save(); render(); if (k !== 'off') speak(VL().test); } }, l)))),
+      h('div', { cls: 'col', style: 'gap:6px' }, h('span', { style: 'font-weight:600' }, 'Default Lifting Tempo'),
         h('div', { cls: 'seg', role: 'group', 'aria-label': 'Lifting tempo' }, Object.keys(TEMPOS).map(k => h('button', { 'aria-pressed': p.tempo === k ? 'true' : 'false', onClick: () => { p.tempo = k; save(); render(); } }, TEMPOS[k].label))),
         h('span', { cls: 'small ink2' }, TEMPOS[p.tempo].t.join('-') + ': ' + TEMPOS[p.tempo].note)),
-      sw('Voice during rest', 'Guides “breathe in / breathe out” while your HR comes down', p.voiceRest, () => { p.voiceRest = !p.voiceRest; save(); render(); }),
-      sw('Vibration', 'Haptic tempo cues and rest alerts', p.vibrate, () => { p.vibrate = !p.vibrate; save(); render(); }),
-      sw('Rest notifications', 'Alert when your HR says you are ready', p.notify, () => { if (p.notify) { p.notify = false; save(); render(); } else enableNotifications(); })),
-    h('div', { cls: 'card' }, h('span', { style: 'font-weight:500' }, 'Your data'),
-      h('span', { cls: 'small ink2' }, S.sessions.length + ' workouts, ' + S.customWorkouts.length + ' custom workouts and your plan are stored on this phone only. Back up saves them all to one file.'),
-      h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost small', onClick: () => doExport('json') }, 'Back up'),
-        h('label', { cls: 'btn ghost small', style: 'cursor:pointer' }, 'Restore', h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', onChange: importBackup }))),
-      S.sessions.some(x => x.demo) ? null : h('button', { cls: 'btn ghost small', onClick: loadDemo }, 'Load sample data'),
-      S.sessions.some(x => x.demo) ? h('button', { cls: 'btn ghost small', onClick: () => { S.sessions = S.sessions.filter(x => !x.demo); for (const k in S.checkins) if (S.checkins[k].demo) delete S.checkins[k]; save(); render(); } }, 'Remove sample data') : null,
-      h('button', { cls: 'btn ghost small', style: 'color:var(--red);border-color:#5A3A33', onClick: () => openModal('wipe') }, 'Delete all data')),
+      sw('Rest Breathing Voice', 'Audio cues for 4s inhale / 6s exhale', p.voiceRest, () => { p.voiceRest = !p.voiceRest; save(); render(); }),
+      sw('Haptic Vibration', 'Vibrate on tempo transitions and rest completion', p.vibrate, () => { p.vibrate = !p.vibrate; save(); render(); }),
+      sw('Push Notifications', 'Notify when HR recovers to target', p.notify, () => { if (p.notify) { p.notify = false; save(); render(); } else enableNotifications(); })),
+    h('div', { cls: 'card' }, h('span', { style: 'font-weight:600' }, 'Data & Backup'),
+      h('span', { cls: 'small ink2' }, S.sessions.length + ' sessions stored locally on this device.'),
+      h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost small', onClick: () => doExport('json') }, 'Export Backup'),
+        h('label', { cls: 'btn ghost small', style: 'cursor:pointer' }, 'Restore File', h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', onChange: importBackup }))),
+      S.sessions.some(x => x.demo) ? h('button', { cls: 'btn ghost small', onClick: () => { S.sessions = S.sessions.filter(x => !x.demo); for (const k in S.checkins) if (S.checkins[k].demo) delete S.checkins[k]; save(); render(); } }, 'Remove Sample Data')
+        : h('button', { cls: 'btn ghost small', onClick: loadDemo }, 'Load Sample Data'),
+      h('button', { cls: 'btn ghost small', style: 'color:var(--red);border-color:#5A3A33', onClick: () => openModal('wipe') }, 'Reset All Data')),
     h('div', { cls: 'card sage', style: 'flex-direction:row;gap:12px;align-items:flex-start' }, icon('shield', { style: 'color:var(--sage);margin-top:2px' }),
-      h('div', { cls: 'col', style: 'gap:4px' }, h('span', { style: 'font-weight:500' }, 'Privacy & security'),
-        h('span', { cls: 'small ink2' }, 'Everything stays on this phone. Tempo has no account, no ads, no trackers and makes no network requests. It loads no third-party code, and a strict content security policy blocks any outside scripts.'),
-        h('span', { cls: 'tiny mute' }, 'Tempo v1.5 · Bluetooth is used only for heart rate.'))),
-    h('p', { cls: 'tiny mute', style: 'text-align:center' }, 'Heart rate figures are training guidance only, not a medical device. Ask your doctor before hard training if you have a heart condition.')
+      h('div', { cls: 'col', style: 'gap:4px' }, h('span', { style: 'font-weight:600' }, '100% Local & Private'),
+        h('span', { cls: 'small ink2' }, 'Zero accounts, zero cloud tracking, zero external network requests.')))
   ];
 }
 
@@ -1171,54 +1252,57 @@ function modalView() {
   let body;
   if (m === 'swap') {
     const cyc = cycleOf(); const others = allWorkouts().filter(w => !cyc.includes(w.id));
-    const pick = id => { S.plan.override = { date: dayKey(Date.now()), id }; delete S.skips[dayKey(Date.now())]; save(); close(); showToast(findWorkout(id).name + ' today. The rest of your plan shifts around it.'); };
-    const row = w => h('button', { cls: 'card', style: 'text-align:left;gap:2px', onClick: () => pick(w.id) }, h('span', { style: 'font-weight:500' }, w.name), h('span', { cls: 'small mute' }, w.focus || w.ex.map(e => e.name).join(' · ')));
-    body = [h('h2', null, 'Do a different workout today'), h('span', { cls: 'small ink2' }, 'Nothing is lost: the workout you swap out stays first in line for your next training day.'),
-      h('span', { cls: 'eyebrow' }, 'In your plan'), cyc.filter((x, i, a) => a.indexOf(x) === i).map(id => row(findWorkout(id))),
-      h('span', { cls: 'eyebrow' }, 'Other workouts'), others.map(row)];
+    const pick = id => { S.plan.override = { date: dayKey(Date.now()), id }; delete S.skips[dayKey(Date.now())]; save(); close(); showToast(findWorkout(id).name + ' selected for today.'); };
+    const startMood = id => { S.plan.override = { date: dayKey(Date.now()), id }; delete S.skips[dayKey(Date.now())]; save(); close(); startWorkout(id); };
+    const row = w => h('button', { cls: 'card', style: 'text-align:left;gap:2px;padding:12px', onClick: () => pick(w.id) }, h('span', { style: 'font-weight:600' }, w.name), h('span', { cls: 'small mute' }, w.focus || w.ex.map(e => e.name).join(' · ')));
+    body = [
+      h('div', { cls: 'row between' }, h('h2', null, 'Swap or Train by Mood'), h('button', { cls: 'icon-btn', onClick: close }, icon('x'))),
+      h('span', { cls: 'eyebrow' }, 'Instant Start by Muscle Group'),
+      h('div', { cls: 'moods' }, MOODS.map(([label, groups]) => {
+        const id = moodWorkout(label, groups);
+        return h('button', { cls: 'mood', onClick: () => startMood(id) },
+          h('span', { cls: 'ml' }, label), h('span', { cls: 'mw' }, findWorkout(id).name));
+      })),
+      h('span', { cls: 'eyebrow', style: 'margin-top:4px' }, 'In Your Plan'), cyc.filter((x, i, a) => a.indexOf(x) === i).map(id => row(findWorkout(id))),
+      h('span', { cls: 'eyebrow' }, 'All Routines'), others.map(row)
+    ];
   } else if (m === 'delw') {
     const w = findWorkout(S.param);
-    body = [h('h2', null, 'Delete ' + (w ? w.name : 'workout') + '?'), h('span', { cls: 'small ink2' }, 'Past sessions stay in your history. It is removed from your plan.'),
+    body = [h('h2', null, 'Delete ' + (w ? w.name : 'routine') + '?'), h('span', { cls: 'small ink2' }, 'Past logged sessions remain in your history.'),
       h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost', onClick: close }, 'Cancel'), h('button', { cls: 'btn primary', style: 'background:var(--red)', onClick: () => {
         S.customWorkouts = S.customWorkouts.filter(x => x.id !== S.param); S.plan.customCycle = S.plan.customCycle.filter(x => x !== S.param); S.plan.queue = S.plan.queue.filter(x => x !== S.param);
         if (S.plan.override && S.plan.override.id === S.param) S.plan.override = null; ensureQueue(); save(); S.modal = null; wdraft = null; go('plan'); } }, 'Delete'))];
-  } else if (m === 'target' || m === 'editset') {
+  } else if (m === 'editset') {
     const a = S.active; if (!a) { S.modal = null; return null; }
-    const isEdit = m === 'editset'; const set = isEdit && a.rest ? a.rest.set : null; const ex = isEdit ? (a.exercises.find(e => e.sets.includes(set)) || curEx()) : curEx();
-    let kg = isEdit ? set.kg : ex.kg; let reps = isEdit ? set.reps : ex.targetReps;
-    const kgOut = h('span', { cls: 'num', style: 'font-size:34px' }, fmtKg(kg)); const repsOut = h('span', { cls: 'num', style: 'font-size:34px' }, reps);
+    const set = a.rest ? a.rest.set : null; const ex = a.exercises.find(e => e.sets.includes(set)) || curEx();
+    let kg = set.kg; let reps = set.reps;
+    const kgOut = h('span', { cls: 'num', style: 'font-size:30px' }, fmtKg(kg)); const repsOut = h('span', { cls: 'num', style: 'font-size:30px' }, reps);
     const stp = (label, out, dec, inc) => h('div', { cls: 'col', style: 'gap:6px;align-items:center' }, h('span', { cls: 'small mute' }, label),
-      h('div', { cls: 'row', style: 'gap:14px' }, h('button', { cls: 'icon-btn', style: 'width:52px;height:52px;font-size:22px', 'aria-label': 'Less ' + label, onClick: dec }, '−'), out,
-        h('button', { cls: 'icon-btn', style: 'width:52px;height:52px;font-size:22px', 'aria-label': 'More ' + label, onClick: inc }, '+')));
-    body = [h('h2', null, isEdit ? 'Edit logged set' : 'This set'), h('span', { cls: 'small ink2' }, ex.name),
+      h('div', { cls: 'row', style: 'gap:12px' }, h('button', { cls: 'icon-btn', style: 'width:46px;height:46px;font-size:20px', onClick: dec }, '−'), out,
+        h('button', { cls: 'icon-btn', style: 'width:46px;height:46px;font-size:20px', onClick: inc }, '+')));
+    body = [h('h2', null, 'Edit Logged Set'), h('span', { cls: 'small ink2' }, ex.name),
       h('div', { cls: 'grid2' },
         stp('kg', kgOut, () => { kg = Math.max(0, Math.round((kg - ex.inc) * 100) / 100); kgOut.textContent = fmtKg(kg); }, () => { kg = Math.round((kg + ex.inc) * 100) / 100; kgOut.textContent = fmtKg(kg); }),
-        stp(isEdit ? 'reps done' : 'target reps', repsOut, () => { reps = Math.max(1, reps - 1); repsOut.textContent = reps; }, () => { reps = Math.min(50, reps + 1); repsOut.textContent = reps; })),
+        stp('reps done', repsOut, () => { reps = Math.max(1, reps - 1); repsOut.textContent = reps; }, () => { reps = Math.min(50, reps + 1); repsOut.textContent = reps; })),
       h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost', onClick: close }, 'Cancel'), h('button', { cls: 'btn primary', onClick: () => {
-        if (isEdit) { set.kg = kg; set.reps = reps; ex.kg = kg; } else { ex.kg = kg; ex.targetReps = reps; if (T.reps > reps) T.reps = reps; }
+        set.kg = kg; set.reps = reps; ex.kg = kg;
         save(); close(); } }, 'Save'))];
   } else if (m === 'setopts') {
     const p = S.profile; const re = () => { save(); render(); };
-    body = [h('h2', null, 'Set options'),
-      h('span', { cls: 'field' }, 'Breathing'), h('div', { cls: 'seg' },
+    body = [h('div', { cls: 'row between' }, h('h2', null, 'Tempo & Audio Options'), h('button', { cls: 'icon-btn', onClick: close }, icon('x'))),
+      h('span', { cls: 'field' }, 'Breathing Technique'), h('div', { cls: 'seg' },
         h('button', { 'aria-pressed': breathMode() === 'rhythm' ? 'true' : 'false', onClick: () => { p.mode = 'rhythm'; re(); } }, 'Rhythmic'),
-        h('button', { 'aria-pressed': breathMode() === 'brace' ? 'true' : 'false', disabled: p.hypertension || null, onClick: () => { p.mode = 'brace'; re(); } }, 'Bracing (heavy)')),
-      h('span', { cls: 'tiny mute' }, p.hypertension ? 'Bracing is off because Hypertension mode is on (Profile).' : 'Rhythmic: breathe with each rep. Bracing: hold your breath for heavy sets of 1 to 5.'),
-      h('span', { cls: 'field' }, 'Tempo (lower · pause · press · top)'), h('div', { cls: 'seg' }, Object.keys(TEMPOS).map(k => h('button', { 'aria-pressed': p.tempo === k ? 'true' : 'false', onClick: () => { p.tempo = k; T.stop(); re(); } }, TEMPOS[k].label))),
+        h('button', { 'aria-pressed': breathMode() === 'brace' ? 'true' : 'false', disabled: p.hypertension || null, onClick: () => { p.mode = 'brace'; re(); } }, 'Bracing (Heavy)')),
+      h('span', { cls: 'tiny mute' }, p.hypertension ? 'Bracing disabled by Hypertension Mode.' : 'Rhythmic: inhale on lower, exhale on press. Bracing: Valsalva brace for heavy 1–5 rep sets.'),
+      h('span', { cls: 'field' }, 'Cadence (Lower · Pause · Press · Top)'), h('div', { cls: 'seg' }, Object.keys(TEMPOS).map(k => h('button', { 'aria-pressed': p.tempo === k ? 'true' : 'false', onClick: () => { p.tempo = k; T.stop(); re(); } }, TEMPOS[k].label))),
       h('span', { cls: 'tiny mute' }, TEMPOS[p.tempo].t.join('-') + ': ' + TEMPOS[p.tempo].note),
-      h('span', { cls: 'field' }, 'Voice coach'), h('div', { cls: 'seg' }, [['en', 'English'], ['id', 'Indonesia'], ['off', 'Off']].map(([k, l]) => h('button', { 'aria-pressed': p.voice === k ? 'true' : 'false', onClick: () => { p.voice = k; re(); if (k !== 'off') speak(VL().test); } }, l))),
+      h('span', { cls: 'field' }, 'Voice Coach'), h('div', { cls: 'seg' }, [['en', 'English'], ['id', 'Indonesia'], ['off', 'Off']].map(([k, l]) => h('button', { 'aria-pressed': p.voice === k ? 'true' : 'false', onClick: () => { p.voice = k; re(); if (k !== 'off') speak(VL().test); } }, l))),
       h('button', { cls: 'btn primary', onClick: close }, 'Done')];
-  } else if (m === 'exlist') {
-    const a = S.active;
-    body = [h('h2', null, 'Exercises'), h('span', { cls: 'small ink2' }, 'Do them in any order. Machine taken? Pick another one and come back later.'),
-      a.exercises.map((e, i) => h('button', { cls: 'card' + (i === a.exIdx ? ' gold' : ''), style: 'flex-direction:row;align-items:center;text-align:left', onClick: () => { T.reset(); a.exIdx = i; a.phase = 'set'; a.rest = null; a.setStart = null; save(); close(); } },
-        h('div', { cls: 'col grow' }, h('span', { style: 'font-weight:500' }, (i + 1) + '. ' + e.name), h('span', { cls: 'small mute' }, fmtKg(e.kg) + ' kg × ' + e.targetReps)),
-        h('span', { cls: 'pill' + (e.sets.length >= e.targetSets ? ' sage' : '') }, e.sets.length + ' / ' + e.targetSets)))];
   } else if (m === 'end') {
-    body = [h('h2', null, 'End this workout?'), h('span', { cls: 'small ink2' }, 'Logged sets are saved. Sets you have not done yet are skipped.'),
-      h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost', onClick: close }, 'Keep going'), h('button', { cls: 'btn primary', onClick: () => { S.modal = null; finishWorkout(); } }, 'End workout'))];
+    body = [h('h2', null, 'Finish Workout?'), h('span', { cls: 'small ink2' }, 'All completed sets will be saved to your history.'),
+      h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost', onClick: close }, 'Keep Training'), h('button', { cls: 'btn primary', onClick: () => { S.modal = null; finishWorkout(); } }, 'Finish & Save'))];
   } else if (m === 'wipe') {
-    body = [h('h2', null, 'Delete all data?'), h('span', { cls: 'small ink2' }, 'This permanently removes every workout, check-in and setting from this phone. It cannot be undone. Make a backup first if you might want it later.'),
+    body = [h('h2', null, 'Delete All Data?'), h('span', { cls: 'small ink2' }, 'Permanently erases all workouts, check-ins, and custom routines on this device.'),
       h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost', onClick: close }, 'Cancel'), h('button', { cls: 'btn primary', style: 'background:var(--red)', onClick: () => {
         S.sessions = []; S.checkins = {}; S.active = null; S.profile = { ...DEFAULT_PROFILE }; S.customWorkouts = []; S.skips = {}; S.plan = defaultPlan(); save(); S.modal = null; go('home'); showToast('All data deleted.'); } }, 'Delete'))];
   } else if (m === 'checkin') {
@@ -1227,16 +1311,15 @@ function modalView() {
     const seg = (key, opts) => h('div', { cls: 'seg', role: 'group' }, opts.map(([v, l]) => h('button', { 'aria-pressed': c[key] === v ? 'true' : 'false', onClick: ev => { c[key] = v; for (const b of ev.target.parentNode.children) b.setAttribute('aria-pressed', b === ev.target ? 'true' : 'false'); } }, l)));
     const rhrIn = h('input', { type: 'number', inputmode: 'numeric', min: 30, max: 130, placeholder: 'e.g. 58', value: c.rhr == null ? '' : c.rhr, 'aria-label': 'Resting heart rate' });
     const mBtn = h('button', { cls: 'btn ghost small', onClick: () => {
-      if (hrNow() == null) { showToast('Connect your Garmin first (Devices), or type the resting HR your watch shows.'); return; }
-      if (measuring) return; const vals = []; let t = 60; mBtn.textContent = 'Sit still… 60';
-      measuring = setInterval(() => { const b = hrNow(); if (b != null) vals.push(b); t--; mBtn.textContent = 'Sit still… ' + t;
-        if (t <= 0 || !document.body.contains(mBtn)) { clearInterval(measuring); measuring = null; if (vals.length) { vals.sort((a, b2) => a - b2); rhrIn.value = vals[Math.floor(vals.length * 0.2)]; } mBtn.textContent = 'Measure again'; } }, 1000);
-    } }, 'Measure 60 sec');
-    body = [h('h2', null, 'Morning check-in'),
-      h('span', { cls: 'field' }, 'How did you sleep?'), seg('sleep', [['good', 'Well'], ['ok', 'OK'], ['poor', 'Badly']]),
-      h('span', { cls: 'field' }, 'Muscle soreness'), seg('sore', [['low', 'Low'], ['med', 'Some'], ['high', 'A lot']]),
-      h('label', { cls: 'field' }, 'Resting heart rate (bpm)', h('div', { cls: 'grid2' }, rhrIn, mBtn)),
-      h('span', { cls: 'tiny mute' }, 'Best measured right after waking, sitting still. Your Garmin also shows resting HR on its heart rate widget.'),
+      if (hrNow() == null) { showToast('Pair your sensor first, or enter resting HR from your watch.'); return; }
+      if (measuring) return; const vals = []; let t = 60; mBtn.textContent = 'Hold still… 60s';
+      measuring = setInterval(() => { const b = hrNow(); if (b != null) vals.push(b); t--; mBtn.textContent = 'Hold still… ' + t + 's';
+        if (t <= 0 || !document.body.contains(mBtn)) { clearInterval(measuring); measuring = null; if (vals.length) { vals.sort((a, b2) => a - b2); rhrIn.value = vals[Math.floor(vals.length * 0.2)]; } mBtn.textContent = 'Measure 60s'; } }, 1000);
+    } }, 'Measure 60s');
+    body = [h('div', { cls: 'row between' }, h('h2', null, 'Readiness Check-in'), h('button', { cls: 'icon-btn', onClick: () => { if (measuring) clearInterval(measuring); close(); } }, icon('x'))),
+      h('span', { cls: 'field' }, 'Sleep Quality'), seg('sleep', [['good', 'Good'], ['ok', 'Fair'], ['poor', 'Poor']]),
+      h('span', { cls: 'field' }, 'Muscle Soreness'), seg('sore', [['low', 'Low'], ['med', 'Moderate'], ['high', 'High']]),
+      h('label', { cls: 'field' }, 'Resting Heart Rate (bpm)', h('div', { cls: 'grid2' }, rhrIn, mBtn)),
       h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost', onClick: () => { if (measuring) clearInterval(measuring); close(); } }, 'Cancel'),
         h('button', { cls: 'btn primary', onClick: () => { if (measuring) clearInterval(measuring); const v = rhrIn.value === '' ? null : num(rhrIn.value, 30, 130, null); S.checkins[k] = { sleep: c.sleep, sore: c.sore, rhr: v }; save(); close(); } }, 'Save'))];
   }
@@ -1246,7 +1329,7 @@ function modalView() {
 /* ---------- export / import ---------- */
 function csvCell(v) {
   let t = String(v == null ? '' : v);
-  if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t; // block spreadsheet formula injection
+  if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;
   return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
 }
 function buildCsv() {
@@ -1260,8 +1343,8 @@ function download(text, name, type) {
     const url = URL.createObjectURL(new Blob([text], { type }));
     const a = h('a', { href: url, download: name, style: 'display:none' }); document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 2000);
-    showToast('Saved ' + name + '. If nothing downloaded, use Copy instead.');
-  } catch (e) { showToast('Download is blocked here. Use Copy instead.'); }
+    showToast('Saved ' + name);
+  } catch (e) { showToast('Download blocked. Use Copy instead.'); }
 }
 function doExport(fmt) {
   const stamp = dayKey(Date.now()).replace(/-/g, '');
@@ -1271,7 +1354,7 @@ function doExport(fmt) {
 }
 async function copyExport(fmt) {
   try { await navigator.clipboard.writeText(fmt === 'csv' ? buildCsv() : buildJson()); showToast('Copied to clipboard.'); }
-  catch (e) { openModal(null); showToast('Copy is blocked here.'); }
+  catch (e) { openModal(null); showToast('Copy blocked.'); }
 }
 function printReport() {
   const old = document.querySelector('.print'); if (old) old.remove();
@@ -1279,29 +1362,29 @@ function printReport() {
   for (const se of S.sessions) for (const e of se.exercises) for (const x of e.sets) { const v = e1rm(x.kg, x.reps); const b = best[e.name] || (best[e.name] = { first: v, max: v, kg: x.kg, reps: x.reps }); if (v > b.max) { b.max = v; b.kg = x.kg; b.reps = x.reps; } }
   const recs = S.sessions.map(x => sessionStats(x).recovery).filter(x => x != null);
   const rep = h('div', { cls: 'print' },
-    h('h1', null, 'Tempo · Strength report'), h('p', null, (S.profile.name ? S.profile.name + ' · ' : '') + S.sessions.length + ' workouts · ' + fmtDate(S.sessions[0].start, { day: 'numeric', month: 'short', year: 'numeric' }) + ' to ' + fmtDate(S.sessions[S.sessions.length - 1].start, { day: 'numeric', month: 'short', year: 'numeric' })),
-    recs.length ? h('p', null, 'Average HR recovery (60 s): −' + Math.round(recs.reduce((a, b) => a + b, 0) / recs.length) + ' bpm') : null,
-    h('h2', null, 'Best estimated 1RM per lift'),
-    h('table', null, h('thead', null, h('tr', null, h('th', null, 'Lift'), h('th', { cls: 'r' }, 'Best set'), h('th', { cls: 'r' }, 'Est. 1RM'), h('th', { cls: 'r' }, 'Since first'))),
+    h('h1', null, 'Tempo · Strength Report'), h('p', null, (S.profile.name ? S.profile.name + ' · ' : '') + S.sessions.length + ' workouts · ' + fmtDate(S.sessions[0].start, { day: 'numeric', month: 'short', year: 'numeric' }) + ' to ' + fmtDate(S.sessions[S.sessions.length - 1].start, { day: 'numeric', month: 'short', year: 'numeric' })),
+    recs.length ? h('p', null, 'Average HR recovery (60s): −' + Math.round(recs.reduce((a, b) => a + b, 0) / recs.length) + ' bpm') : null,
+    h('h2', null, 'Best Estimated 1RM per Lift'),
+    h('table', null, h('thead', null, h('tr', null, h('th', null, 'Lift'), h('th', { cls: 'r' }, 'Best Set'), h('th', { cls: 'r' }, 'Est. 1RM'), h('th', { cls: 'r' }, 'Progress'))),
       h('tbody', null, Object.keys(best).map(n => h('tr', null, h('td', null, n), h('td', { cls: 'r' }, fmtKg(best[n].kg) + ' × ' + best[n].reps), h('td', { cls: 'r' }, Math.round(best[n].max) + ' kg'), h('td', { cls: 'r' }, '+' + Math.round(best[n].max - best[n].first) + ' kg'))))),
-    h('h2', null, 'Recent workouts'),
+    h('h2', null, 'Recent Workouts'),
     h('table', null, h('tbody', null, S.sessions.slice(-12).reverse().map(se => { const st = sessionStats(se); return h('tr', null, h('td', null, fmtDate(se.start)), h('td', null, se.routineName), h('td', { cls: 'r' }, Math.round(st.volume) + ' kg'), h('td', { cls: 'r' }, st.avgHr ? st.avgHr + ' bpm' : '')); }))));
   document.getElementById('app').appendChild(rep);
-  try { window.print(); } catch (e) { showToast('Printing is blocked here. Use CSV or open the installed app.'); }
+  try { window.print(); } catch (e) { showToast('Printing blocked.'); }
 }
 function importBackup(ev) {
   const f = ev.target.files && ev.target.files[0]; ev.target.value = '';
   if (!f) return;
-  if (f.size > 8 * 1024 * 1024) { showToast('That file is too large to be a Tempo backup.'); return; }
+  if (f.size > 8 * 1024 * 1024) { showToast('File too large.'); return; }
   const rd = new FileReader();
   rd.onload = () => {
     try { const d = JSON.parse(rd.result); if (d.app !== 'tempo') throw new Error('x'); const v = validateBackup(d); S.profile = v.profile; S.sessions = v.sessions; S.checkins = v.checkins; S.customWorkouts = v.customWorkouts; S.skips = v.skips; S.plan = v.plan || defaultPlan(); ensureQueue(); save(); render(); showToast('Restored ' + v.sessions.length + ' workouts.'); }
-    catch (e) { showToast('This is not a valid Tempo backup. Nothing was changed.'); }
+    catch (e) { showToast('Invalid Tempo backup file.'); }
   };
   rd.readAsText(f);
 }
 
-/* ---------- sample data (clearly marked, removable) ---------- */
+/* ---------- sample data ---------- */
 function loadDemo() {
   const out = []; const now = Date.now(); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const days = [];
@@ -1323,7 +1406,7 @@ function loadDemo() {
     out.push({ id: 'demo' + i, routineId: r.id, routineName: r.name, start, end: ts, exercises: exs, hr, easy: false, demo: true });
   });
   S.sessions = out.concat(S.sessions.filter(x => !x.demo)).sort((a, b) => a.start - b.start);
-  save(); render(); showToast('Loaded 12 weeks of sample workouts. Remove them any time in Profile.');
+  save(); render(); showToast('Loaded 12 weeks of sample data.');
 }
 
 /* ---------- render ---------- */
@@ -1331,14 +1414,14 @@ function renderToast() {
   let t = document.querySelector('.toast'); if (t) t.remove();
   if (!S.toast) return;
   document.body.appendChild(h('div', { cls: 'toast', role: 'status' }, icon('bell', { style: 'color:var(--gold)' }), h('span', { cls: 'small grow' }, S.toast),
-    h('button', { 'aria-label': 'Dismiss', style: 'min-width:44px;min-height:44px', onClick: () => { S.toast = null; renderToast(); } }, icon('x'))));
+    h('button', { 'aria-label': 'Dismiss', style: 'min-width:36px;min-height:36px', onClick: () => { S.toast = null; renderToast(); } }, icon('x'))));
 }
 function render() {
   R = {};
   const app = document.getElementById('app');
   const views = { home: viewHome, workout: viewWorkout, summary: viewSummary, history: viewHistory, stats: viewStats, devices: viewDevices, profile: viewProfile, lift: viewLift, plan: viewPlan, wedit: viewWorkoutEdit };
   let content;
-  try { content = (views[S.view] || viewHome)(); } catch (e) { console.error(e); S.view = 'home'; content = [h('p', null, 'Something went wrong on that screen.'), h('button', { cls: 'btn ghost', onClick: () => go('home') }, 'Go home')]; }
+  try { content = (views[S.view] || viewHome)(); } catch (e) { console.error(e); S.view = 'home'; content = [h('p', null, 'Screen error.'), h('button', { cls: 'btn ghost', onClick: () => go('home') }, 'Go home')]; }
   const main = h('main', null, content);
   const showTabs = ['home', 'plan', 'history', 'stats', 'profile'].includes(S.view);
   while (app.firstChild) app.removeChild(app.firstChild);
