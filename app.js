@@ -45,7 +45,7 @@ const ICONS = {
   bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
   down: 'M12 3v12M7 10l5 5 5-5M4 21h16', up: 'M12 15V3M7 8l5-5 5 5M4 21h16',
   trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',
-  clock: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7v5l3 2', skip: 'M5 5l10 7-10 7zM19 5v14', swap: 'M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
+  clock: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7v5l3 2', restart: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5', skip: 'M5 5l10 7-10 7zM19 5v14', swap: 'M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
   plus: 'M12 5v14M5 12h14', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', upar: 'M12 19V5M6 11l6-6 6 6', dnar: 'M12 5v14M6 13l6 6 6-6',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', x: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h11v11H9zM5 15H4V4h11v1'
 };
@@ -533,7 +533,7 @@ const phases = () => { const tt = (TEMPOS[S.profile.tempo] || TEMPOS.controlled)
 const cycleMs = () => phases().reduce((s0, p) => s0 + p.d, 0);
 const LEAD_MS = 3000;
 const CUES = {
-  rhythm: { idle: ['READY', 'Breathe steady', 'tap Start tempo'], ready: ['GET READY', '', 'unrack and set up'], lower: ['LOWER', 'Breathe in', 'slow and controlled'], pause: ['PAUSE', 'Hold', 'stay tight'], press: ['PRESS', 'Breathe out', 'as you press up'], top: ['TOP', 'Reset', 'quick breath, stay tight'] },
+  rhythm: { idle: ['READY', 'Breathe steady', '3-second countdown first'], ready: ['GET READY', '', 'unrack and set up'], lower: ['LOWER', 'Breathe in', 'slow and controlled'], pause: ['PAUSE', 'Hold', 'stay tight'], press: ['PRESS', 'Breathe out', 'as you press up'], top: ['TOP', 'Reset', 'quick breath, stay tight'] },
   brace: { idle: ['SET UP', 'Breathe in & brace', 'big breath into the belly'], ready: ['GET READY', '', 'big breath, brace'], lower: ['LOWER', 'Hold your breath', 'core braced, ribs down'], pause: ['PAUSE', 'Stay braced', 'no air out yet'], press: ['PRESS', 'Drive', 'exhale at the top'], top: ['TOP', 'Re-brace', 'exhale, breathe in, lock'] }
 };
 const T = {
@@ -543,11 +543,12 @@ const T = {
     if (this.running) return; this.running = true;
     if (S.active && !S.active.setStart) S.active.setStart = Date.now();
     const L = VL(), m = breathMode();
-    if (this.reps === 0) { this.phase = -2; this.phaseStart = Date.now(); vib(30); speak(L.setup[m] + ' ' + L.go); } // 3-second lead-in to unrack
-    else { this.phase = 0; this.phaseStart = Date.now(); vib(40); speak(L.lower[m]); }
+    // 3-second countdown every time, also when resuming, so you can unrack or reset your grip
+    this.phase = -2; this.phaseStart = Date.now(); vib(30); speak(this.reps === 0 ? L.setup[m] + ' ' + L.go : L.go);
     this.timer = setInterval(() => this.tick(), 100); updateSetUi();
   },
-  stop() { this.running = false; if (this.timer) clearInterval(this.timer); this.timer = null; },
+  stop() { const was = this.running; this.running = false; if (this.timer) clearInterval(this.timer); this.timer = null; if (was) { this.phase = -1; try { speechSynthesis.cancel(); } catch (e) {} } },
+  restart() { this.stop(); this.reps = 0; this.phase = -1; this.start(); updateSetUi(); },
   tick() {
     if (!S.active || S.view !== 'workout' || S.active.phase !== 'set') { this.stop(); return; }
     const P = phases(), L = VL(), m = breathMode();
@@ -560,7 +561,7 @@ const T = {
       this.phase++; this.phaseStart = Date.now();
       if (this.phase >= P.length) {
         this.phase = 0; this.reps++;
-        if (this.reps >= curEx().targetReps) { vib([300, 100, 300]); speak(L.done); this.stop(); this.phase = -1; updateSetUi(); return; }
+        if (this.reps >= curEx().targetReps) { vib([300, 100, 300]); this.stop(); this.phase = -1; speak(L.done); updateSetUi(); return; }
       }
       const k = P[this.phase].k;
       vib(k === 'press' ? 60 : 25);
@@ -786,78 +787,88 @@ function viewWorkoutEdit() {
 
 function viewWorkout() {
   const a = S.active; if (!a) { S.view = 'home'; return viewHome(); }
-  const ex = curEx();
-  const nav = h('div', { cls: 'exnav', role: 'tablist', 'aria-label': 'Exercises' }, a.exercises.map((e, i) =>
-    h('button', { 'aria-current': i === a.exIdx ? 'step' : null, cls: e.sets.length >= e.targetSets ? 'done' : null,
-      onClick: () => { if (a.phase === 'set') { T.reset(); a.exIdx = i; a.setStart = null; save(); render(); } } }, (i + 1) + '. ' + e.name)));
   const top = h('div', { cls: 'row between' },
     h('button', { cls: 'icon-btn', 'aria-label': 'Home', onClick: () => { T.stop(); go('home'); } }, icon('back')),
-    h('span', { cls: 'small mute', style: 'letter-spacing:.1em', ref: el => R.clock = el }, a.routineName.toUpperCase() + ' · ' + fmtTime((Date.now() - a.start) / 1000)),
+    h('span', { cls: 'small mute', style: 'letter-spacing:.1em;text-align:center', ref: el => R.clock = el }, a.routineName.toUpperCase() + ' · ' + fmtTime((Date.now() - a.start) / 1000)),
     hrBadge());
-  return a.phase === 'rest' ? [top, viewRest()] : [top, nav, viewSet(ex)];
+  return [top, a.phase === 'rest' ? viewRest() : viewSet(curEx())];
 }
-
+const chip = (label, onClick, aria) => h('button', { cls: 'chip', 'aria-label': aria || label, onClick }, label, h('span', { cls: 'caret', 'aria-hidden': 'true' }, '▾'));
 function viewSet(ex) {
-  const mode = breathMode(); const setNo = Math.min(ex.sets.length + 1, ex.targetSets);
-  const C = 2 * Math.PI * 47;
-  let kg = ex.kg; let reps = T.reps || ex.targetReps;
-  const kgIn = h('input', { type: 'number', inputmode: 'decimal', step: ex.inc, min: 0, value: fmtKg(kg), 'aria-label': 'Weight in kg', onInput: e => { kg = Number(e.target.value) || 0; } });
-  const repsIn = h('input', { type: 'number', inputmode: 'numeric', step: 1, min: 0, value: reps, 'aria-label': 'Reps', ref: el => R.repsIn = el, onInput: e => { reps = Math.round(Number(e.target.value) || 0); } });
-  const bump = (inp, d, isKg) => () => { const v = Math.max(0, (Number(inp.value) || 0) + d); inp.value = isKg ? fmtKg(v) : v; if (isKg) kg = v; else reps = v; };
-  const doneAll = ex.sets.length >= ex.targetSets;
-  return h('div', { style: 'display:flex;flex-direction:column;gap:14px' },
-    h('div', { cls: 'col' }, h('span', { cls: 'eyebrow' }, doneAll ? 'Extra set ' + (ex.sets.length + 1) : 'Set ' + setNo + ' of ' + ex.targetSets),
-      h('h1', { style: 'font-size:38px' }, ex.name),
-      h('div', { cls: 'row wrap', style: 'gap:8px' }, h('span', { cls: 'ink2' }, fmtKg(ex.kg) + ' kg × ' + ex.targetReps + ' reps'),
-        ex.suggestUp ? h('span', { cls: 'pill sage' }, '+' + fmtKg(ex.inc) + ' kg from last time') : null),
+  const a = S.active; const mode = breathMode(); const setNo = ex.sets.length + 1; const extra = ex.sets.length >= ex.targetSets;
+  const C = 2 * Math.PI * 47; const tp = TEMPOS[S.profile.tempo];
+  return h('div', { cls: 'workout' },
+    h('div', { cls: 'col', style: 'gap:4px' },
+      h('div', { cls: 'row between' }, h('span', { cls: 'eyebrow' }, extra ? 'Extra set ' + setNo : 'Set ' + setNo + ' of ' + ex.targetSets),
+        h('button', { cls: 'small', style: 'color:var(--gold);min-height:36px', onClick: () => openModal('exlist') }, 'Exercise ' + (a.exIdx + 1) + ' of ' + a.exercises.length + ' ▾')),
+      h('h1', { style: 'font-size:32px' }, ex.name),
+      h('button', { cls: 'target', onClick: () => openModal('target'), 'aria-label': 'Change weight or reps for this set' },
+        h('span', { cls: 'num', style: 'font-size:26px' }, fmtKg(ex.kg) + ' kg × ' + ex.targetReps),
+        ex.suggestUp ? h('span', { cls: 'pill sage' }, '+' + fmtKg(ex.inc) + ' kg') : null,
+        h('span', { cls: 'small', style: 'color:var(--gold);margin-left:auto' }, 'Change')),
       lastLine(ex.name)),
-    h('div', { cls: 'seg', role: 'group', 'aria-label': 'Breathing mode' },
-      h('button', { 'aria-pressed': mode === 'rhythm' ? 'true' : 'false', onClick: () => { S.profile.mode = 'rhythm'; save(); render(); } }, 'Rhythmic'),
-      h('button', { 'aria-pressed': mode === 'brace' ? 'true' : 'false', disabled: S.profile.hypertension || null, onClick: () => { S.profile.mode = 'brace'; save(); render(); } }, 'Bracing (heavy)')),
-    h('div', { cls: 'col', style: 'align-items:center;gap:12px' },
-      h('div', { cls: 'ring' },
-        s('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#24302F', 'stroke-width': 1 }),
-          s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#9FB8C4', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-dasharray': '0 ' + C, ref: el => { R.arc = el; R.C = C; } })),
-        h('div', { cls: 'core breathcore', ref: el => R.core = el, 'aria-live': 'polite' },
-          h('span', { cls: 'tiny', style: 'letter-spacing:.2em;color:var(--breath)', ref: el => R.cue0 = el }),
-          h('span', { cls: 'num it', style: 'font-size:30px;color:var(--breath2)', ref: el => R.cue1 = el }),
-          h('span', { cls: 'small', style: 'color:#B8B1A5', ref: el => R.cue2 = el }))),
-      h('div', { cls: 'row base', style: 'gap:6px' }, h('span', { cls: 'num', style: 'font-size:56px', ref: el => R.reps = el }, '0'), h('span', { cls: 'mute', style: 'letter-spacing:.1em' }, '/ ' + ex.targetReps + ' REPS'))),
-    h('div', { cls: 'card', style: 'padding:12px 14px;gap:8px' },
-      h('div', { cls: 'row between small' }, h('span', { cls: 'ink2' }, 'Tempo ' + TEMPOS[S.profile.tempo].t.join('-') + ' · ' + TEMPOS[S.profile.tempo].label), h('span', { cls: 'mute' }, phases().map(p => p.k === 'top' ? 'top' : p.k).join(' · '))),
-      h('div', { cls: 'tempo', ref: el => R.tempo = el, style: 'grid-template-columns:' + phases().map(p => p.d / 1000 + 'fr').join(' ') }, phases().map(() => h('i'))),
-      h('div', { cls: 'seg', role: 'group', 'aria-label': 'Tempo speed', style: 'padding:3px' }, Object.keys(TEMPOS).map(k => h('button', { style: 'min-height:36px;font-size:12px', 'aria-pressed': S.profile.tempo === k ? 'true' : 'false',
-        onClick: () => { S.profile.tempo = k; save(); const run = T.running; T.stop(); if (T.phase >= 0) T.phase = 0; render(); if (run) T.start(); } }, TEMPOS[k].label)))),
-    mode === 'brace' ? h('div', { cls: 'card warn' }, icon('warn', { style: 'width:16px;height:16px;color:var(--warn);margin-top:2px' }),
-      h('span', null, 'Holding your breath briefly spikes blood pressure. Have hypertension? Turn on Hypertension mode in Profile.')) : null,
-    h('div', { cls: 'grid2' },
-      h('label', { cls: 'field' }, 'Weight (kg)', h('div', { cls: 'stepper' }, h('button', { 'aria-label': 'Less weight', onClick: bump(kgIn, -ex.inc, true) }, '−'), kgIn, h('button', { 'aria-label': 'More weight', onClick: bump(kgIn, ex.inc, true) }, '+'))),
-      h('label', { cls: 'field' }, 'Reps done', h('div', { cls: 'stepper' }, h('button', { 'aria-label': 'One rep less', onClick: bump(repsIn, -1) }, '−'), repsIn, h('button', { 'aria-label': 'One rep more', onClick: bump(repsIn, 1) }, '+')))),
-    h('div', { cls: 'grid2' },
-      h('button', { cls: 'btn ghost', ref: el => R.tempoBtn = el, onClick: () => { T.running ? T.stop() : T.start(); updateSetUi(); } }),
-      h('button', { cls: 'btn primary', onClick: () => { kg = Math.max(0, Number(kgIn.value) || 0); reps = Math.round(Number(repsIn.value) || 0); if (reps <= 0) { showToast('Enter how many reps you did.'); return; } completeSet(kg, reps); } }, icon('check'), 'Complete set')),
-    h('button', { cls: 'small', style: 'color:var(--gold);min-height:44px', onClick: () => openModal('end') }, 'End workout'));
+    h('button', { cls: 'ring big', 'aria-label': 'Tap to start or pause', onClick: () => { T.running ? T.stop() : T.start(); updateSetUi(); } },
+      s('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#24302F', 'stroke-width': 1 }),
+        s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#9FB8C4', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-dasharray': '0 ' + C, ref: el => { R.arc = el; R.C = C; } })),
+      h('span', { cls: 'core breathcore', ref: el => R.core = el, 'aria-live': 'polite' },
+        h('span', { cls: 'tiny', style: 'letter-spacing:.2em;color:var(--breath)', ref: el => R.cue0 = el }),
+        h('span', { cls: 'num it', style: 'font-size:30px;color:var(--breath2)', ref: el => R.cue1 = el }),
+        h('span', { cls: 'small', style: 'color:#B8B1A5', ref: el => R.cue2 = el }),
+        h('span', { cls: 'tiny', style: 'color:var(--mute);margin-top:4px', ref: el => R.hint = el }))),
+    h('div', { cls: 'reprow' },
+      h('button', { cls: 'icon-btn', 'aria-label': 'One rep less', onClick: () => { T.reps = Math.max(0, T.reps - 1); updateSetUi(); } }, '−'),
+      h('span', { cls: 'row base', style: 'gap:6px' }, h('span', { cls: 'num', style: 'font-size:52px', ref: el => R.reps = el }, '0'), h('span', { cls: 'mute', style: 'letter-spacing:.1em' }, '/ ' + ex.targetReps + ' REPS')),
+      h('button', { cls: 'icon-btn', 'aria-label': 'One rep more', onClick: () => { T.reps = Math.min(50, T.reps + 1); updateSetUi(); } }, '+')),
+    h('div', { cls: 'tempo', ref: el => R.tempo = el, style: 'grid-template-columns:' + phases().map(p => p.d / 1000 + 'fr').join(' ') }, phases().map(() => h('i'))),
+    h('div', { cls: 'chips2' },
+      chip(mode === 'brace' ? 'Bracing' : 'Rhythmic', () => openModal('setopts'), 'Breathing mode'),
+      chip('Tempo ' + tp.t.join('-'), () => openModal('setopts'), 'Tempo'),
+      chip(S.profile.voice === 'off' ? 'Voice off' : S.profile.voice === 'id' ? 'Suara ID' : 'Voice EN', () => openModal('setopts'), 'Voice')),
+    mode === 'brace' ? h('span', { cls: 'tiny', style: 'color:var(--warn);text-align:center' }, 'Breath holding spikes blood pressure. Skip it if you have hypertension.') : null,
+    h('div', { cls: 'actionbar', ref: el => R.bar = el }),
+    h('button', { cls: 'small', style: 'color:var(--mute);min-height:40px', onClick: () => openModal('end') }, 'End workout'));
+}
+function setDone() {
+  const ex = curEx(); const reps = T.reps > 0 ? T.reps : ex.targetReps;
+  completeSet(ex.kg, reps);
 }
 function updateSetUi() {
   if (!R.cue1 || !S.active || S.active.phase !== 'set') return;
   const mode = breathMode(); const P = phases(); const key = T.phase === -2 ? 'ready' : T.phase < 0 ? 'idle' : (P[T.phase] || P[0]).k; const c = CUES[mode][key].slice();
+  const target = curEx().targetReps; const finished = !T.running && T.reps >= target; const paused = !T.running && T.reps > 0 && !finished;
   if (key === 'ready') c[1] = String(Math.max(1, Math.ceil((LEAD_MS - (Date.now() - T.phaseStart)) / 1000)));
+  if (key === 'idle') { if (finished) { c[0] = 'SET COMPLETE'; c[1] = 'Well done'; c[2] = 'log it below'; } else if (paused) { c[0] = 'PAUSED'; c[1] = 'Take a breath'; c[2] = 'reps are kept'; } }
   R.cue0.textContent = c[0]; R.cue1.textContent = c[1]; R.cue2.textContent = c[2];
-  const target = curEx().targetReps; R.reps.textContent = T.reps;
-  if (R.repsIn && T.reps > 0 && document.activeElement !== R.repsIn) R.repsIn.value = T.reps;
+  R.hint.textContent = T.running ? 'tap to pause' : finished ? '' : paused ? 'tap to resume' : 'tap to start';
+  R.reps.textContent = T.reps;
   const frac = T.phase < 0 ? T.reps / target : (T.reps + Math.min(1, (P.slice(0, T.phase).reduce((t0, p) => t0 + p.d, 0) + (Date.now() - T.phaseStart)) / cycleMs())) / target;
   R.arc.setAttribute('stroke-dasharray', (clamp(frac, 0, 1) * R.C).toFixed(1) + ' ' + R.C);
   R.core.style.transform = key === 'lower' ? 'scale(1.04)' : key === 'press' ? 'scale(0.96)' : 'scale(1)';
   [...R.tempo.children].forEach((el, i) => el.classList.toggle('on', T.phase >= 0 && i <= T.phase));
-  while (R.tempoBtn.firstChild) R.tempoBtn.removeChild(R.tempoBtn.firstChild);
-  append(R.tempoBtn, [icon(T.running ? 'pause' : 'play', T.running ? null : { style: 'fill:currentColor;stroke:none;width:14px' }), T.running ? 'Pause' : T.reps ? 'Resume tempo' : 'Start tempo']);
+  // the action bar changes with the state of the set; it is rebuilt only when that state changes
+  const st = T.running ? 'run' : finished ? 'fin' : paused ? 'pause' : 'idle';
+  const nDone = T.reps > 0 ? T.reps : target; const doneLabel = 'Done · ' + nDone + (nDone === 1 ? ' rep' : ' reps');
+  if (R.bar.dataset.st === st && R.bar.dataset.dl === doneLabel) return;
+  R.bar.dataset.st = st; R.bar.dataset.dl = doneLabel;
+  while (R.bar.firstChild) R.bar.removeChild(R.bar.firstChild);
+  const restart = h('button', { cls: 'btn ghost', onClick: () => T.restart() }, icon('restart'), 'Restart');
+  const done = h('button', { cls: 'btn primary', onClick: setDone }, icon('check'), doneLabel);
+  if (st === 'idle') append(R.bar, [h('button', { cls: 'btn primary big2', onClick: () => { T.start(); updateSetUi(); } }, icon('play', { style: 'fill:currentColor;stroke:none;width:16px' }), 'Start set'),
+    h('button', { cls: 'btn ghost small', onClick: setDone }, 'No tempo, log ' + target + ' reps')]);
+  else if (st === 'run') append(R.bar, [h('div', { cls: 'grid3b' }, restart, h('button', { cls: 'btn ghost', onClick: () => { T.stop(); updateSetUi(); } }, icon('pause'), 'Pause'), done)]);
+  else if (st === 'pause') append(R.bar, [h('div', { cls: 'grid3b' }, restart, h('button', { cls: 'btn ghost', onClick: () => { T.start(); updateSetUi(); } }, icon('play', { style: 'fill:currentColor;stroke:none;width:14px' }), 'Resume'), done)]);
+  else append(R.bar, [h('button', { cls: 'btn primary big2', onClick: setDone }, icon('check'), 'Log ' + T.reps + (T.reps === 1 ? ' rep' : ' reps')), h('button', { cls: 'btn ghost small', onClick: () => T.restart() }, icon('restart'), 'Redo this set')]);
 }
 
 function viewRest() {
-  const a = S.active; const r = a.rest; const nt = nextTarget();
+  const a = S.active; const r = a.rest; const nt = nextTarget(); const ls = r.set; const lex = a.exercises.find(e => e.sets.includes(ls)) || curEx();
   const C = 2 * Math.PI * 47;
-  return h('div', { style: 'display:flex;flex-direction:column;gap:14px' },
-    h('div', { cls: 'row between base' }, h('h1', null, 'Rest'), h('span', { cls: 'small mute' }, curEx().name + ' · after set ' + curEx().sets.length)),
+  return h('div', { cls: 'workout' },
+    h('div', { cls: 'col', style: 'gap:6px' },
+      h('h1', null, 'Rest'),
+      h('button', { cls: 'target', onClick: () => openModal('editset'), 'aria-label': 'Edit the set you just logged' },
+        icon('check', { style: 'color:var(--sage2)' }), h('span', { cls: 'small ink2' }, 'Logged ' + lex.name + ' · '), h('span', { cls: 'num', style: 'font-size:20px' }, fmtKg(ls.kg) + ' kg × ' + ls.reps),
+        h('span', { cls: 'small', style: 'color:var(--gold);margin-left:auto' }, 'Edit'))),
     h('div', { cls: 'col', style: 'align-items:center;gap:8px' },
       h('div', { cls: 'ring' },
         s('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, s('circle', { cx: 50, cy: 50, r: 47, fill: 'none', stroke: '#2C2A26', 'stroke-width': 1 }),
@@ -868,20 +879,20 @@ function viewRest() {
           h('span', { cls: 'small ink2', ref: el => R.rsub = el }))),
       h('div', { cls: 'row small mute', style: 'gap:18px' }, h('span', null, 'Elapsed ', h('strong', { style: 'color:var(--ink);font-weight:600', ref: el => R.el = el }, '0:00')),
         h('span', { ref: el => R.rmin = el }), h('span', { ref: el => R.rmax = el }))),
-    h('div', { cls: 'card', style: 'gap:8px' },
-      h('div', { cls: 'row between', style: 'font-size:13px' }, h('span', { cls: 'ink2' }, 'HR drop since the set ended'), h('span', { style: 'color:var(--sage2);font-weight:500', ref: el => R.drop = el }, '—')),
-      h('div', { cls: 'fig', style: 'height:52px' }, s('svg', { role: 'img', 'aria-label': 'Heart rate during this rest', ref: el => R.chart = el })),
-      h('span', { cls: 'tiny mute' }, 'Dashed line = ready threshold (' + S.profile.readyHr + ' bpm)')),
     h('div', { cls: 'card breath', style: 'flex-direction:row;align-items:center;gap:14px' },
       h('div', { cls: 'orb' }, h('span', { ref: el => R.orb = el })),
       h('div', { cls: 'col' }, h('span', { cls: 'tiny', style: 'letter-spacing:.2em;color:var(--breath)' }, 'RECOVERY BREATHING'),
         h('span', { cls: 'num it', style: 'font-size:24px;color:var(--breath2)', ref: el => R.btxt = el }, 'Breathe in… 4'),
-        h('span', { cls: 'small', style: 'color:#B8B1A5' }, 'In for 4, out for 6. Helps your HR come down faster.'))),
-    h('div', { cls: 'row between small mute' }, h('span', null, nt ? 'Next: ' + nt.ex.name + ' · set ' + nt.setNo + ' · ' + fmtKg(nt.ex.kg) + ' kg × ' + nt.ex.targetReps : ''),
-      h('button', { style: 'color:var(--gold);min-height:44px', onClick: () => openModal('end') }, 'End workout')),
-    h('div', { cls: 'grid2' },
-      h('button', { cls: 'btn ghost', onClick: () => { r.extra += 30; r.notified = false; updateRestUi(); } }, '+30 sec'),
-      h('button', { cls: 'btn primary', ref: el => R.go = el, onClick: startNextSet }, 'Start set')));
+        h('span', { cls: 'small', style: 'color:#B8B1A5' }, 'In for 4, out for 6.'))),
+    h('details', { cls: 'card', style: 'gap:0' }, h('summary', { style: 'cursor:pointer;font-size:13px', ref: el => R.dropSum = el }, 'Heart rate this rest · ', h('span', { style: 'color:var(--sage2)', ref: el => R.drop = el }, '—')),
+      h('div', { cls: 'fig', style: 'height:52px;margin-top:8px' }, s('svg', { role: 'img', 'aria-label': 'Heart rate during this rest', ref: el => R.chart = el })),
+      h('span', { cls: 'tiny mute' }, 'Dashed line = ready threshold (' + S.profile.readyHr + ' bpm)')),
+    h('div', { cls: 'actionbar' },
+      nt ? h('span', { cls: 'small mute', style: 'text-align:center' }, 'Next: ' + nt.ex.name + ' · set ' + nt.setNo + ' · ' + fmtKg(nt.ex.kg) + ' kg × ' + nt.ex.targetReps) : null,
+      h('div', { cls: 'grid3b', style: 'grid-template-columns:1fr 2fr' },
+        h('button', { cls: 'btn ghost', onClick: () => { r.extra += 30; r.notified = false; updateRestUi(); } }, '+30 sec'),
+        h('button', { cls: 'btn primary', ref: el => R.go = el, onClick: startNextSet }, icon('play', { style: 'fill:currentColor;stroke:none;width:14px' }), 'Next set'))),
+    h('button', { cls: 'small', style: 'color:var(--mute);min-height:40px', onClick: () => openModal('end') }, 'End workout'));
 }
 function updateRestUi() {
   const a = S.active; if (!a || a.phase !== 'rest' || !R.rbig) return;
@@ -1148,7 +1159,7 @@ function viewProfile() {
     h('div', { cls: 'card sage', style: 'flex-direction:row;gap:12px;align-items:flex-start' }, icon('shield', { style: 'color:var(--sage);margin-top:2px' }),
       h('div', { cls: 'col', style: 'gap:4px' }, h('span', { style: 'font-weight:500' }, 'Privacy & security'),
         h('span', { cls: 'small ink2' }, 'Everything stays on this phone. Tempo has no account, no ads, no trackers and makes no network requests. It loads no third-party code, and a strict content security policy blocks any outside scripts.'),
-        h('span', { cls: 'tiny mute' }, 'Tempo v1.4 · Bluetooth is used only for heart rate.'))),
+        h('span', { cls: 'tiny mute' }, 'Tempo v1.5 · Bluetooth is used only for heart rate.'))),
     h('p', { cls: 'tiny mute', style: 'text-align:center' }, 'Heart rate figures are training guidance only, not a medical device. Ask your doctor before hard training if you have a heart condition.')
   ];
 }
@@ -1171,6 +1182,38 @@ function modalView() {
       h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost', onClick: close }, 'Cancel'), h('button', { cls: 'btn primary', style: 'background:var(--red)', onClick: () => {
         S.customWorkouts = S.customWorkouts.filter(x => x.id !== S.param); S.plan.customCycle = S.plan.customCycle.filter(x => x !== S.param); S.plan.queue = S.plan.queue.filter(x => x !== S.param);
         if (S.plan.override && S.plan.override.id === S.param) S.plan.override = null; ensureQueue(); save(); S.modal = null; wdraft = null; go('plan'); } }, 'Delete'))];
+  } else if (m === 'target' || m === 'editset') {
+    const a = S.active; if (!a) { S.modal = null; return null; }
+    const isEdit = m === 'editset'; const set = isEdit && a.rest ? a.rest.set : null; const ex = isEdit ? (a.exercises.find(e => e.sets.includes(set)) || curEx()) : curEx();
+    let kg = isEdit ? set.kg : ex.kg; let reps = isEdit ? set.reps : ex.targetReps;
+    const kgOut = h('span', { cls: 'num', style: 'font-size:34px' }, fmtKg(kg)); const repsOut = h('span', { cls: 'num', style: 'font-size:34px' }, reps);
+    const stp = (label, out, dec, inc) => h('div', { cls: 'col', style: 'gap:6px;align-items:center' }, h('span', { cls: 'small mute' }, label),
+      h('div', { cls: 'row', style: 'gap:14px' }, h('button', { cls: 'icon-btn', style: 'width:52px;height:52px;font-size:22px', 'aria-label': 'Less ' + label, onClick: dec }, '−'), out,
+        h('button', { cls: 'icon-btn', style: 'width:52px;height:52px;font-size:22px', 'aria-label': 'More ' + label, onClick: inc }, '+')));
+    body = [h('h2', null, isEdit ? 'Edit logged set' : 'This set'), h('span', { cls: 'small ink2' }, ex.name),
+      h('div', { cls: 'grid2' },
+        stp('kg', kgOut, () => { kg = Math.max(0, Math.round((kg - ex.inc) * 100) / 100); kgOut.textContent = fmtKg(kg); }, () => { kg = Math.round((kg + ex.inc) * 100) / 100; kgOut.textContent = fmtKg(kg); }),
+        stp(isEdit ? 'reps done' : 'target reps', repsOut, () => { reps = Math.max(1, reps - 1); repsOut.textContent = reps; }, () => { reps = Math.min(50, reps + 1); repsOut.textContent = reps; })),
+      h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost', onClick: close }, 'Cancel'), h('button', { cls: 'btn primary', onClick: () => {
+        if (isEdit) { set.kg = kg; set.reps = reps; ex.kg = kg; } else { ex.kg = kg; ex.targetReps = reps; if (T.reps > reps) T.reps = reps; }
+        save(); close(); } }, 'Save'))];
+  } else if (m === 'setopts') {
+    const p = S.profile; const re = () => { save(); render(); };
+    body = [h('h2', null, 'Set options'),
+      h('span', { cls: 'field' }, 'Breathing'), h('div', { cls: 'seg' },
+        h('button', { 'aria-pressed': breathMode() === 'rhythm' ? 'true' : 'false', onClick: () => { p.mode = 'rhythm'; re(); } }, 'Rhythmic'),
+        h('button', { 'aria-pressed': breathMode() === 'brace' ? 'true' : 'false', disabled: p.hypertension || null, onClick: () => { p.mode = 'brace'; re(); } }, 'Bracing (heavy)')),
+      h('span', { cls: 'tiny mute' }, p.hypertension ? 'Bracing is off because Hypertension mode is on (Profile).' : 'Rhythmic: breathe with each rep. Bracing: hold your breath for heavy sets of 1 to 5.'),
+      h('span', { cls: 'field' }, 'Tempo (lower · pause · press · top)'), h('div', { cls: 'seg' }, Object.keys(TEMPOS).map(k => h('button', { 'aria-pressed': p.tempo === k ? 'true' : 'false', onClick: () => { p.tempo = k; T.stop(); re(); } }, TEMPOS[k].label))),
+      h('span', { cls: 'tiny mute' }, TEMPOS[p.tempo].t.join('-') + ': ' + TEMPOS[p.tempo].note),
+      h('span', { cls: 'field' }, 'Voice coach'), h('div', { cls: 'seg' }, [['en', 'English'], ['id', 'Indonesia'], ['off', 'Off']].map(([k, l]) => h('button', { 'aria-pressed': p.voice === k ? 'true' : 'false', onClick: () => { p.voice = k; re(); if (k !== 'off') speak(VL().test); } }, l))),
+      h('button', { cls: 'btn primary', onClick: close }, 'Done')];
+  } else if (m === 'exlist') {
+    const a = S.active;
+    body = [h('h2', null, 'Exercises'), h('span', { cls: 'small ink2' }, 'Do them in any order. Machine taken? Pick another one and come back later.'),
+      a.exercises.map((e, i) => h('button', { cls: 'card' + (i === a.exIdx ? ' gold' : ''), style: 'flex-direction:row;align-items:center;text-align:left', onClick: () => { T.reset(); a.exIdx = i; a.phase = 'set'; a.rest = null; a.setStart = null; save(); close(); } },
+        h('div', { cls: 'col grow' }, h('span', { style: 'font-weight:500' }, (i + 1) + '. ' + e.name), h('span', { cls: 'small mute' }, fmtKg(e.kg) + ' kg × ' + e.targetReps)),
+        h('span', { cls: 'pill' + (e.sets.length >= e.targetSets ? ' sage' : '') }, e.sets.length + ' / ' + e.targetSets)))];
   } else if (m === 'end') {
     body = [h('h2', null, 'End this workout?'), h('span', { cls: 'small ink2' }, 'Logged sets are saved. Sets you have not done yet are skipped.'),
       h('div', { cls: 'grid2' }, h('button', { cls: 'btn ghost', onClick: close }, 'Keep going'), h('button', { cls: 'btn primary', onClick: () => { S.modal = null; finishWorkout(); } }, 'End workout'))];

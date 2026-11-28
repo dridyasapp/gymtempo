@@ -123,6 +123,15 @@ nav.tabs button{font-size:10.5px}
 .mood.on{border-color:var(--gold)}.mood.on .mw{color:var(--gold)}.mood:active{background:var(--goldbg)}
 details.card>summary{list-style:none}details.card>summary::-webkit-details-marker{display:none}details.card[open]>summary{margin-bottom:10px}
 details.card>.card{border:0;padding:0;background:none}
+.workout{display:flex;flex-direction:column;gap:12px;flex:1}
+.target{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-height:48px;background:var(--card);text-align:left;width:100%}
+.ring.big{width:min(66vw,250px);border-radius:50%;cursor:pointer}.ring.big:active .core{filter:brightness(1.15)}
+.reprow{display:flex;align-items:center;justify-content:center;gap:22px}.reprow .icon-btn{width:48px;height:48px;font-size:22px}
+.chips2{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:0 14px;min-height:40px;font-size:12px;color:var(--ink2)}.chip .caret{font-size:9px;color:var(--mute)}
+.actionbar{position:sticky;bottom:0;margin-top:auto;display:flex;flex-direction:column;gap:8px;padding:14px 0 max(6px,env(safe-area-inset-bottom));background:linear-gradient(to bottom,rgba(18,17,16,0),var(--bg) 22%);z-index:5}
+.grid3b{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px}.grid3b .btn{padding:0 8px;letter-spacing:.04em}
+.btn.big2{min-height:64px;font-size:15px}
 </style>
 </head>
 <body>
